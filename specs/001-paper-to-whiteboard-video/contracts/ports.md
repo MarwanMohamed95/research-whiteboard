@@ -59,7 +59,8 @@ extract_pdf(blob: BlobRef, limits) -> Article
 extract_html(html: bytes, final_url: str, limits) -> Article | HtmlRejected(reason)
 ```
 
-Both return the same `Article` type (FR-018). Neither performs network access.
+Both return the same `Article` type (FR-018), including `references` (decision A10) and the
+per-block `has_formula` flag (decision A11). Neither performs network access.
 
 ## RenderEnginePort
 
@@ -89,7 +90,10 @@ probe(mp4: BlobRef) -> MediaInfo { width, height, fps, vcodec, acodec, duration_
 ProjectRepository, ArtifactRepository (versioned: get_current, get_version, save_new_version),
 ApprovalRepository, JobRepository (enqueue, claim_next(lane), update_progress, mark_*,
 held/interrupted queries), CacheIndex (get(key), put(key, blob, meta)), BlobStore (put(bytes) -> hash,
-open(hash)), ModelInstallRepository
+open(hash)), ModelInstallRepository, IntakeRepository (create, get, update_state, delete; decision A1)
+
+ModelSourcePort (pull, verify against `models.lock`, delete, download a pinned file) lets the
+application layer run model setup without importing adapters (task-list issue A15).
 ```
 
 SQLite + filesystem adapters; in-memory fakes for unit tests. Each repository write is one

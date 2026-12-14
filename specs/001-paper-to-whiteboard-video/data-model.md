@@ -20,6 +20,7 @@ Conventions:
 ## Entity overview
 
 ```text
+Intake (URL, transient) ──> Project (created only when every check passes)
 Project 1─* Source(version) 1─1 Article
 Project 1─* Analysis(version) ──> Article
 Project 1─* Script(version)   ──> Analysis          Script 1─* Section 1─* Sentence *─* FactRef
@@ -27,7 +28,7 @@ Project 1─* Storyboard(version) ──> Script(approved version)
                                      Storyboard 1─* Scene 1─* VisualElement
 Project 1─* Approval ──> Script|Storyboard (version + content_hash)
 Project 1─* Render ──> Storyboard(approved version)  Render *─* CacheEntry(segments)
-Job *─1 Project (nullable for setup jobs)            Job 1─* JobUnit ──> CacheEntry
+Job *─1 Project (null for setup and intake jobs)            Job 1─* JobUnit ──> CacheEntry
 CacheEntry ──> Blob                                   ModelInstall (global)
 ```
 
@@ -49,8 +50,11 @@ CacheEntry ──> Blob                                   ModelInstall (global)
 
 ```text
 input → extracted → analyzed → script_draft ⇄ script_approved → storyboard_draft ⇄ storyboard_approved
-      → media_ready (audio + cues + segments for preview) → previewed → exported
+      → audio_ready (scene audio, cues and timing plans; the user can listen) → previewed → exported
 ```
+
+`audio_ready` is reached by the separate **Generate audio** step. Rendering a preview or the final
+video is a separate step that requires it (decision A2; FR-051).
 
 Any edit moves the stage back to the matching `*_draft` (FR-004). A script edit also moves an
 existing storyboard to `storyboard_draft`.
@@ -76,7 +80,51 @@ existing storyboard to `storyboard_draft`.
 | content_hash | hash | Hash of the resulting Article (detects "same content" re-fetches) |
 
 Rejected inputs are not stored as Sources. They are reported with an error code (see
-[contracts/http-api.md](contracts/http-api.md#errors)) and logged.
+[contracts/http-api.md](contracts/http-api.md#errors)) and logged. A URL Source is created only by
+a successful [Intake](#intake-url-submission-decision-a1).
+
+---
+
+## Intake (URL submission, decision A1)
+
+A submitted URL first becomes an **Intake**, not a Project. It never appears in the project list.
+Every check runs inside the intake job (`intake_url`, light lane), and the Project, Source and
+Article are created together, in one transaction, only when all checks pass (User Story 5
+scenarios 5 and 9; SC-010).
+
+| Field | Type | Rules |
+|---|---|---|
+| id | UUID | |
+| requested_url | str | Validated before the intake is created (scheme, credentials, IP literal) |
+| state | enum | below |
+| job_id | UUID | The `intake_url` job doing the work |
+| full_text_pdf_offer | str? | Set when the page declares a full-text PDF (FR-016) |
+| choice | enum `page` \| `pdf`? | The user's answer to the offer |
+| refetch_project_id | UUID? | Set when the intake is a user-requested re-fetch of an existing project (FR-020) |
+| created_at | timestamp | |
+
+**Lifecycle**:
+
+```text
+created ──► fetching ──► checking ──► accepted ──► (deleted; project exists)
+                             │  ▲
+                             │  └── needs_choice ── user picks page|pdf ──► fetching (PDF) / checking
+                             ▼
+                          rejected ──► (deleted)
+```
+
+- **Checks, in order**: URL validation, SSRF/address checks, robots.txt, access (sign-in, paywall),
+  size, content type from bytes, extraction, language, meaningful article.
+- **Rejected**: the intake record and every blob it fetched are deleted. The error code and message
+  stay on the finished job (`Job.error_code`, `Job.error_message`), so the user still sees the
+  specific error. No project is created.
+- **Accepted**: the Project, Source (with `robots_outcome`, `final_url`, `retrieved_at`) and Article
+  are created and the intake is deleted in the same transaction. The job records the new
+  `project_id`.
+- **Re-fetch** (FR-020): the same pipeline with `refetch_project_id` set. On success it adds a new
+  Source version and revokes every approval (`source_refetched`). On rejection the project is left
+  unchanged and the error is shown.
+- **Interrupted** intake jobs follow the normal resume rules (FR-061).
 
 ---
 
@@ -95,6 +143,7 @@ Stored as one canonical JSON document per Source.
 | blocks | list[`ContentBlock`] | In order |
 | figures, tables | list[`Figure`], list[`Table`] | |
 | standard_sections | map `abstract\|introduction\|methodology\|results\|conclusion` → section_id? | null = "not found" (FR-015) |
+| references | `ReferenceList?` | The article's own reference or bibliography section, when detected (decision A10; FR-026) |
 | meaningful_check | `{passed, word_count, prose_paragraphs, link_density, reason?}` | FR-017 |
 | extraction_warnings | list[str codes] | e.g. figures not extracted (FR-021) |
 
@@ -103,7 +152,18 @@ Stored as one canonical JSON document per Source.
 
 **ContentBlock**: `id` (stable within the Article), `kind` (`heading` \| `paragraph` \| `list_item` \|
 `caption` \| `table_cell`), `text`, `char_start`, `char_end` (into `article_text`), `section_id`,
-`location: SourceLocation`.
+`location: SourceLocation`, `has_formula: bool`.
+
+`has_formula` (decision A11) is set during extraction when a block contains a formula or
+mathematical notation. Detection uses generic signals only:
+- **PDF**: math fonts, and a high density of mathematical symbols or Unicode math characters.
+- **HTML**: MathML, TeX delimiters, and image-only equations with TeX `alt` text.
+
+Statements citing such a block are rated `unclear` automatically (see StatementChecks).
+
+**ReferenceList** (decision A10): `section_id` (the section whose heading is classified as
+references, bibliography, works cited or literature cited), `entries[] {text, char_start,
+char_end}`. Null when the article has no detectable reference section.
 
 **SourceLocation** (FR-019; constitution III), a tagged union:
 
@@ -159,11 +219,13 @@ section; `article_text[char_start:char_end] == text`.
 | Field | Type | Rules |
 |---|---|---|
 | numbers | `{status: ok \| flagged, unmatched: [str]}` | FR-025 |
-| meaning | `{rating: supported \| not_supported \| unclear, reason, checked_hash}` | FR-025a; `checked_hash` = hash(text + quotes + model fingerprint) |
+| citations | `{status: ok \| flagged, unmatched: [str]}` | FR-026, decision A10: a citation pattern (author-year, `[n]`, DOI) in the statement that does not match an entry of `Article.references` is flagged; any citation pattern is flagged when `references` is null |
+| meaning | `{rating: supported \| not_supported \| unclear, reason, checked_hash}` | FR-025a; `checked_hash` = hash(text + quotes + model fingerprint). If any referenced block has `has_formula = true`, the rating is `unclear` with the fixed reason "the source passage contains a formula that cannot be checked reliably", and the model is not asked (decision A11) |
 | acceptance | `{accepted_at, approval_id?}`? | User's explicit acceptance of a flagged item; recorded with the approval (FR-025a) |
 
-A statement **blocks approval** if `numbers.status = flagged` or `meaning.rating ≠ supported`,
-unless `acceptance` is set; or if it is user-marked factual with no fact reference and not accepted.
+A statement **blocks approval** if `numbers.status = flagged`, `citations.status = flagged` or
+`meaning.rating ≠ supported`, unless `acceptance` is set; or if it is user-marked factual with no
+fact reference and not accepted.
 
 ---
 
@@ -205,7 +267,7 @@ or any sentence blocks approval.
 |---|---|---|
 | id, project_id | UUID | |
 | version | int | |
-| script_id | UUID | Must reference an **approved** script version (FR-003) |
+| script_id | UUID | Must reference an **approved** script version (FR-003); changed only by generation or by the `relink_script` operation |
 | scenes | list[`Scene`] | Ordered |
 | estimated_duration_s | float | |
 | content_hash | hash | |
@@ -230,8 +292,24 @@ script sentence id, must equal the approved script's sentence list exactly, in o
 or duplicates. User-added or regenerated narration is allowed in addition, and is checked
 (FR-040, FR-040a).
 
+**Relink after a script edit** (decision A3; edge case "keep and adjust"). After an approved
+script is edited, both approvals are revoked. Once the new script version is approved, the user
+either regenerates the storyboard or applies the `relink_script` operation. Relinking:
+
+- creates a new storyboard version with `script_id` set to the newly approved script version, and
+  keeps every scene and every manual edit;
+- re-runs the partition rule against the new version;
+- flags each scene with a narration item whose script sentence was removed or whose text no
+  longer matches (blocker `narration_mismatch`);
+- flags each new-version sentence that is in no scene (blocker `unassigned_sentence`, naming the
+  neighbouring scenes);
+- requires a valid approval of the new script version (`require_approved_script()`).
+
+Storyboard approval stays blocked until every mismatch is fixed by editing scene narration.
+
 **Approval rules** (FR-041): ≥ 1 scene; every scene has narration and ≥ 1 visual element; every
 diagram/chart label or value that carries a number has a valid fact reference (FR-025, FR-038);
+the partition rule holds against `script_id` (no `narration_mismatch` or `unassigned_sentence`);
 no unaccepted blocking statement; total estimate ≤ 300 s − overhead.
 
 ---
@@ -263,12 +341,12 @@ is triggered").
 | Field | Type | Rules |
 |---|---|---|
 | id | UUID | |
-| project_id | UUID? | null for model setup |
-| kind | enum | `extract`, `fetch_figures`, `analyze`, `generate_script`, `regenerate_section`, `meaning_check`, `generate_storyboard`, `regenerate_scene`, `scene_still`, `generate_media`, `render_preview`, `render_final`, `model_setup` |
+| project_id | UUID? | null for model setup and for URL intake until it is accepted |
+| kind | enum | `extract`, `intake_url`, `fetch_figures`, `analyze`, `generate_script`, `regenerate_section`, `meaning_check`, `generate_storyboard`, `regenerate_scene`, `scene_still`, `generate_media`, `render_preview`, `render_final`, `model_setup` |
 | lane | enum `heavy` \| `light` | Heavy = LLM, speech, video render (FR-005a) |
 | state | enum | below |
 | queue_seq | int | Monotonic; FIFO order |
-| inputs | list[{kind, id, version, hash}] | Dependency invalidation |
+| inputs | list[{kind, id, version, hash}] | Dependency invalidation. An edit to an input cancels queued dependents with a message. If a **running** job depends on it, the edit is refused with `409 running_job_conflict` naming the job, and applied only when repeated with `confirm=true`, which cancels the job first (decision A4) |
 | params | JSON | e.g. section id, instruction, resolution |
 | progress | {units_done, units_total, current, eta_s?} | |
 | error_code, error_message | str? | Path-free (NFR-007) |
@@ -327,7 +405,7 @@ Per-scene key chain: see research R9. The keys are pure functions in the domain 
 |---|---|---|
 | id, project_id | UUID | |
 | kind | enum `preview` \| `final` | 960×540 or 1920×1080, both 30 fps |
-| storyboard_id, approval_id | UUID | Approval must be valid when the job starts **and** when it completes |
+| storyboard_id, approval_id | UUID | Approval must be valid when the job starts **and** when it completes. Scene audio for that storyboard version must exist (`audio_ready`), else `409 audio_required` (decision A2) |
 | segment_keys | list[cache_key] | In scene order plus attribution |
 | state | enum `pending` \| `rendering` \| `complete` \| `failed` \| `cancelled` | Only `complete` renders are offered for playback/download (FR-059) |
 | output_blob_hash, srt_blob_hash | hash? | |

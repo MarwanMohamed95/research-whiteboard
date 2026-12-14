@@ -56,8 +56,18 @@ under `blobs/`; voice files under `models/`; logs under `logs/`.
 **Testing**:
 
 - **Backend**: pytest (+ Hypothesis), offline adapter tests with an injectable DNS resolver and a
-  local HTTP server, contract tests for API and ports, import-linter for layering. GPU evaluation
-  and benchmark suites are marked `gpu`.
+  local HTTP server, contract tests for API and ports, import-linter for layering. Tests fall into
+  three groups, with markers registered strictly (`--strict-markers`):
+  - **default** (no marker): fast tests run after every change, `pytest -m "not eval and not gpu"`
+    (the configured default); this includes the SC-013 golden-set check (decision A9);
+  - **`eval`**: slow tests that need no GPU: the SC-006 extraction evaluation and the SC-022
+    no-figures video test, which renders a full 1920×1080 video; run at every phase checkpoint, on
+    any machine (decision A13 and its follow-ups). Other tests that render video stay in the
+    default group until they are timed; moving one needs the owner's approval;
+  - **`gpu`**: evaluations and benchmarks that need Ollama or the installed models; run at the
+    checkpoints the delivery table names, on the benchmark machine.
+
+  `scripts/check.sh` runs the default group; `scripts/check.sh --eval` adds the `eval` group.
 - **Frontend**: Vitest + Testing Library; Playwright end-to-end tests against fake model adapters.
 
 **Target Platform**: Linux desktop (Ubuntu 24.04 LTS reference) with an NVIDIA GPU of about 8 GB.
@@ -156,7 +166,8 @@ asset (to be created).
 2. **"Fade" transition (FR-048)** is a fade through white, contained within each scene, so scenes
    remain independently rebuildable (FR-058).
 3. **Editing an input of a *running* heavy job** cancels it after the user confirms (FR-005a covers
-   queued jobs; running output would violate FR-003).
+   queued jobs; running output would violate FR-003). Mechanism: `409 running_job_conflict`, then
+   the same request with `confirm=true` (decision A4).
 4. **robots.txt served as HTML or unparseable with status 200** is "unreadable" → nothing fetched
    (constitution VI: "content that cannot be parsed").
 5. **The 5-minute limit includes the attribution card and pauses**. The narration budget is target
@@ -164,6 +175,27 @@ asset (to be created).
 6. **Rounded numbers are not forgiven** by the number check (FR-025); the user can fix or accept.
 7. **Supported GPUs**: NVIDIA (benchmarked). AMD cards that Ollama supports pass the load probe but
    are not benchmarked in the MVP.
+
+## Decisions on task open issues (2026-12-15)
+
+The owner decided the open issues raised by [tasks.md](tasks.md#resolved-issues). None of them
+changes the spec or the constitution.
+
+| # | Decision | Documents updated |
+|---|---|---|
+| A1 | **URL intake**: a submitted URL becomes an intake, which is not a project and is not listed. Every check runs as an `intake_url` job, and the project is created only when all of them pass. A rejection deletes the intake and shows the specific error. The full-text-PDF choice (FR-016) happens at intake | data-model (Intake), http-api (`/api/intakes`), research R8/R10 |
+| A2 | **Generate audio** is its own heavy step. The user listens to each scene, then starts **Render preview** separately; otherwise the render returns `409 audio_required`. SC-020 is measured with the two steps run back to back | data-model (stages, Render), http-api, research R8, quickstart |
+| A3 | **Relink** an existing storyboard to the newly approved script version (`relink_script`). The partition is re-checked, and mismatched scenes are flagged (`narration_mismatch`, `unassigned_sentence`) and block approval. Regenerating the storyboard remains the alternative | data-model (Storyboard), http-api |
+| A4 | An edit that would cancel a **running** dependent job returns `409 running_job_conflict` naming the job. Repeating the request with `confirm=true` cancels the job and applies the edit (script and storyboard `PATCH`) | http-api, data-model (Job), research R8, Interpretation 3 |
+| A5–A7, A15 | Accepted as written in tasks.md: the alignment patch and words-per-minute calibration happen in Phase 4 (estimates use 150 wpm before then); the Foundational upload check moves to Phase 2; the PDF half of SC-003/004/004a is measured in Phase 2 and the full set in Polish; a `ModelSourcePort` is added | ports (A15) |
+| A8 | Only articles licensed CC-BY or more permissively are committed, recorded in `backend/tests/fixtures/corpus/MANIFEST.toml` (source URL, license, retrieval date, attribution, sha256). Other articles are fetched by `corpus/download.py` into the git-ignored `corpus/external/` | research R16, THIRD_PARTY_LICENSES, quickstart |
+| A9 | SC-013 is checked against a hand-annotated **golden set** of 3 scenes; no forced-aligner dependency is added | research R5/R16 |
+| A10 | New field `Article.references` (the detected reference or bibliography section). Citations not found there are flagged `unsupported_citation` | data-model, http-api, research R11/R12 |
+| A11 | Content blocks containing formulas are marked `has_formula`. Statements citing them are rated **unclear** automatically and go through the flag, fix or accept flow (FR-025a) | data-model, llm-outputs, ports, research R11/R12 |
+| A12 | **openapi-typescript** (MIT, dev-only) generates the frontend API types | research R13, THIRD_PARTY_LICENSES |
+| A13 | The SC-006 evaluation does not use the `gpu` marker. Follow-up (2026-12-15): a third marker, `eval`, for slow tests that need no GPU. SC-006 is marked `eval`: excluded from the default run, run at every checkpoint on any machine. Second follow-up (same day): the SC-022 no-figures video test (T240) is also `eval`; T239 and T280 stay in the default group until timed, and moving them needs the owner's approval | Technical Context (Testing), research R16, quickstart |
+| A14, A16 | Remain **owner actions**: the project license and the real hand asset (A14); a subject-matter reviewer for SC-004 and a first-time user for SC-017 (A16) | none |
+
 
 ## Open decisions for the project owner (non-blocking for tasks)
 
@@ -222,8 +254,8 @@ backend/
 │   ├── observability/           # JSON logging, redaction, diagnostics export
 │   └── main.py                  # `rwb` launcher
 └── tests/
-    ├── unit/  integration/  contract/  eval/   # eval = @pytest.mark.gpu
-    └── fixtures/                # benchmark PDF/HTML, robots/redirect/paywall pages, recorded LLM replies
+    ├── unit/  integration/  contract/  eval/   # eval: evaluation suites, marked eval (slow, CPU) or gpu (models)
+    └── fixtures/                # synthetic pages and PDFs, recorded LLM replies, corpus/ (openly licensed articles + MANIFEST.toml)
 
 tts-sidecar/                     # GPL-3.0-or-later; own pyproject and LICENSE; Piper v1.9.1
 ├── pyproject.toml
@@ -260,11 +292,11 @@ automated tests; nothing is deferred to Polish. Phases after Foundational follow
 |---|---|---|---|---|---|
 | 0 | `001-phase-0-setup` | Repo skeleton, tooling (uv, ruff, mypy, pytest, import-linter, Next.js static export, Vitest, Playwright), `models.lock` skeleton, licensing doc process, CI-equivalent local script | Principle II, IV | Empty suites run; layering contract active | All tools run green; license table matches dependencies |
 | 1 | `001-phase-1-foundational` | Domain base types; SQLite schema + migrations; blob store; cache keys; job queue (lanes, units, held/interrupted, resume, invalidation) + worker supervisor + SSE; model setup (consent, Ollama pull + digest pin, voice download with Range/sha256); system probe; logging + redaction + diagnostics; local-server guards; UI shell (system, setup, queue screens) | FR-005, FR-005a, FR-060, FR-061, NFR-001a, NFR-005–007, NFR-011 | Unit (queue state machine, cache keys, redaction), integration (worker crash/resume, downloader resume and checksum failure, Host/Origin guard), contract (repos, ports with fakes) | Quickstart "Foundational" 1–5 |
-| 2 | `001-phase-2-us1-script` | PDF upload + validation + extraction to Article; fact extraction, quote verification, analysis; script generation, edits, section regeneration, number + meaning checks, approvals, script export; traceability view | FR-001–004, 006, 011–015, 017–019, 021–033, 062–064 | **PDF extraction** (fixture set), quote matcher, number check, duration rules, approval gates, **script generation** with fake LLM; `gpu` eval for SC-003/004/004a/006/018 | Quickstart "User Story 1"; SC-006 and SC-018 measured |
-| 3 | `001-phase-3-us2-storyboard` | Storyboard generation (partition), visual spec + layout, illustration library + sanitizer, scene editing/reorder/add/remove, scene regeneration, stills, storyboard approval | FR-034–042, 040a, 043, 044 | **Storyboard validation** (partition, unsourced values, blockers), layout and sanitizer tests, still rendering golden images; `gpu` SC-019 | Quickstart "User Story 2" |
-| 4 | `001-phase-4-us3-video` | Piper sidecar + alignments; scene audio; cues; timing planner; Skia renderer (strokes, text, hand, transitions); FFmpeg segments; concat + mux; attribution; preview/final; SRT | FR-045–059, 064, 065; SC-011–014, 020–022 | **Audio timing** (alignment to words, cue rules, SC-013 check), timing planner property tests, **rendering** (frame-exact golden frames, ffprobe asserts), no-figure check; `gpu` SC-001, SC-020/021 | Quickstart "User Story 3"; SC-001 acceptance run |
+| 2 | `001-phase-2-us1-script` | PDF upload + validation + extraction to Article (incl. reference list and formula marking); fact extraction, quote verification, analysis; script generation, edits (409 confirm for running jobs), section regeneration, number + citation + meaning checks, approvals, script export; traceability view | FR-001–004, 006, 011–015, 017–019, 021–033, 062–064 | **PDF extraction** (fixture set), quote matcher, number and citation checks, formula rule, duration rules, approval gates, **script generation** with fake LLM; SC-006 eval (`eval` marker); `gpu` eval for SC-003/004/004a/018 | Quickstart "User Story 1"; SC-006 and SC-018 measured |
+| 3 | `001-phase-3-us2-storyboard` | Storyboard generation (partition), visual spec + layout, illustration library + sanitizer, scene editing/reorder/add/remove, relink to a re-approved script, scene regeneration, stills, storyboard approval | FR-034–042, 040a, 043, 044 | **Storyboard validation** (partition, unsourced values, blockers), layout and sanitizer tests, still rendering golden images; `gpu` SC-019 | Quickstart "User Story 2" |
+| 4 | `001-phase-4-us3-video` | Piper sidecar + alignments; **Generate audio** step (scene audio, cues, timing plans) separate from rendering; Skia renderer (strokes, text, hand, transitions); FFmpeg segments; concat + mux; attribution; preview/final; SRT | FR-045–059, 064, 065; SC-011–014, 020–022 | **Audio timing** (alignment to words, cue rules, SC-013 golden-set check), timing planner property tests, **rendering** (frame-exact golden frames, ffprobe asserts), no-figure check; `gpu` SC-001, SC-020/021, SC-013 drift check | Quickstart "User Story 3"; SC-001 acceptance run |
 | 5 | `001-phase-5-us4-rebuild-resume` | Per-scene invalidation surfaced in UI, single-scene re-export path, resume dialog (interrupted first, held in order), cancellation UX, disk-full and GPU out-of-memory handling | FR-058, FR-061, NFR-004; SC-015, SC-016 | Cache-hit assertions per scene, kill-and-resume integration tests at every step type, disk-full simulation | Quickstart "User Story 4" |
-| 6 | `001-phase-6-us5-urls` | Safe fetcher, robots, access checks, HTML extraction to Article, full-text-PDF offer, figure fetching, re-fetch as new version | FR-007–011, 013, 016, 020, 021, 022; NFR-008, NFR-009; SC-002, 005, 007–010 | **HTML extraction** on a fixture corpus (no network), SSRF/redirect/robots matrix with injected resolver, paywall and listing fixtures, no-domain-names test; manual live-site run for SC-005 | Quickstart "User Story 5" |
+| 6 | `001-phase-6-us5-urls` | URL intake (no project until every check passes), safe fetcher, robots, access checks, HTML extraction to Article, full-text-PDF offer at intake, figure fetching, re-fetch as new version | FR-007–011, 013, 016, 020, 021, 022; NFR-008, NFR-009; SC-002, 005, 007–010 | **HTML extraction** on a fixture corpus (no network), SSRF/redirect/robots matrix with injected resolver, paywall and listing fixtures, no-domain-names test; manual live-site run for SC-005 | Quickstart "User Story 5" |
 | 7 | `001-phase-7-polish` | Real hand asset, accessibility and empty states, full SC sweep, benchmark report, license table finalized, diagnostics review | SC-017 and the full sweep | Full suites + `gpu` sweep; Playwright acceptance flows | Quickstart "Polish" |
 
 **Ordering note**: User Story 5 is last per spec priority (P5), but the fetcher is a security

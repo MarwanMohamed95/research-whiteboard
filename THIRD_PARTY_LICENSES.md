@@ -94,3 +94,14 @@ PyMuPDF (AGPL-3.0); original rhasspy/piper (archived and unmaintained).
 | ruff, mypy, uv | MIT / MIT / MIT or Apache-2.0 | confirm at adoption |
 | Vitest, Testing Library | MIT | confirm at adoption |
 | Playwright | Apache-2.0 | confirm at adoption |
+| openapi-typescript (frontend API types from the backend OpenAPI schema; decision A12) | MIT (checked on the npm registry, version 7.13.0, 2026-12-15) | verified |
+
+## Test corpus (development and test only, decision A8)
+
+Third-party articles used for evaluation and benchmarks are committed **only** when licensed CC-BY
+or more permissively (for example PLOS, eLife, or arXiv papers under CC-BY). Each one is listed in
+`backend/tests/fixtures/corpus/MANIFEST.toml` with its source URL, license, retrieval date,
+attribution and sha256. That manifest is the attribution record for these files. Articles that are
+not openly licensed are never committed: they are listed with `committed = false` and fetched
+locally by `backend/tests/fixtures/corpus/download.py` into the git-ignored
+`backend/tests/fixtures/corpus/external/`.

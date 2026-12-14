@@ -102,6 +102,11 @@ sentences with `kind` and `fact_ids`). Only that scene changes (FR-040a).
 Rules: exactly one verdict per input statement; a missing or invalid verdict, a timeout or an error
 ⇒ `unclear` (edge case: never `supported` by default). Temperature 0.
 
+Statements whose references point to a content block with `has_formula = true` are **not sent** to
+the model. They are rated `unclear` with the fixed reason "the source passage contains a formula
+that cannot be checked reliably" and go through the normal flag, fix or accept flow (decision A11;
+FR-025a). The writing prompts (§3, §4, §6) still ask for formulas in spoken form.
+
 ## Prompt-injection posture
 
 Article text, figure captions and user instructions are untrusted. They are placed in fenced data

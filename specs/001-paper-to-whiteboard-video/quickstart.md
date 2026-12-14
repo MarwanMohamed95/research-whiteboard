@@ -34,8 +34,12 @@ dataset), with sources and sizes. **Nothing downloads until you agree** (NFR-001
 ## Test commands
 
 ```bash
-uv run --project backend pytest                       # unit + integration + contract (no GPU, no network)
-uv run --project backend pytest -m gpu                # evaluation/benchmarks (Ollama + models required)
+uv run --project backend pytest                       # default group = -m "not eval and not gpu": fast unit, integration, contract tests and the SC-013 golden set; no GPU, no network
+uv run --project backend pytest -m eval               # slow tests that need no GPU (SC-006, SC-022 no-figures video); run at every checkpoint, on any machine
+uv run --project backend pytest -m gpu                # evaluation/benchmarks (Ollama + models required); benchmark machine
+scripts/check.sh                                      # local CI: lint, types, layering, default pytest group, licenses, frontend tests and build
+scripts/check.sh --eval                               # the same plus the eval group; every phase checkpoint runs this
+uv run --project backend python backend/tests/fixtures/corpus/download.py   # optional: fetch non-open eval articles into the git-ignored corpus/external/
 uv run --project backend lint-imports                 # Principle IV layering contract
 npm --prefix frontend test                            # Vitest
 npm --prefix frontend run e2e                         # Playwright, backend with fake model adapters
@@ -44,6 +48,8 @@ npm --prefix frontend run e2e                         # Playwright, backend with
 ## Checkpoint validations
 
 Each phase merges to `main` only when its checkpoint passes (see [plan.md](plan.md#delivery-phases)).
+Every checkpoint runs `scripts/check.sh --eval` (the default group plus `eval`, on any machine), plus
+the `gpu` tests listed for that phase, on the benchmark machine.
 
 ### Setup
 
@@ -65,7 +71,8 @@ Each phase merges to `main` only when its checkpoint passes (see [plan.md](plan.
 
 ### User Story 1 (script)
 
-Upload the benchmark PDF (fixture `tests/fixtures/benchmark/paper.pdf`):
+Upload the benchmark PDF (an openly licensed paper under `backend/tests/fixtures/corpus/open/`,
+listed in `corpus/MANIFEST.toml`):
 
 - Metadata and found/missing standard sections appear (scenario 1).
 - The analysis shows every item with a page reference; opening a reference shows the quote (2, 3).
@@ -73,6 +80,11 @@ Upload the benchmark PDF (fixture `tests/fixtures/benchmark/paper.pdf`):
 - Set target 30 s with a long script: approval is blocked with "over by N s" (5).
 - A seeded unsupported sentence is flagged with a reason and blocks approval until it is fixed or
   accepted (8; FR-025a).
+- A statement sourced from a block containing a formula is rated unclear automatically; a citation
+  that is not in the article's reference list is flagged `unsupported_citation` (decisions A10, A11).
+- Edit the script while a dependent job runs: the edit returns `409 running_job_conflict` naming
+  the job; confirming cancels the job and applies the edit (decision A4).
+- `pytest -m eval -k sc006` (no GPU; also run by `scripts/check.sh --eval`): SC-006 on the committed openly licensed PDFs.
 - `pytest -m gpu -k sc018_script`: upload to script ready ≤ 10 min under benchmark conditions.
 
 ### User Story 2 (storyboard)
@@ -81,16 +93,23 @@ Upload the benchmark PDF (fixture `tests/fixtures/benchmark/paper.pdf`):
 - Reorder, delete, add, edit a chart value without a reference → approval blocked (scenario 4).
 - Regenerate one scene's visuals: the other scenes are byte-identical in the stored version (6).
 - Scene still renders and contains no original figure image (FR-021a).
+- Edit the approved script after the storyboard exists, re-approve it, choose **Keep and adjust**:
+  the storyboard is relinked, mismatched scenes are flagged and approval stays blocked until they
+  are fixed (decision A3).
 - `pytest -m gpu -k sc019`: storyboard ≤ 5 min.
 
 ### User Story 3 (video)
 
 From an approved 6-scene storyboard:
 
+- **Generate audio** first: each scene's audio can be played; **Render preview** is refused with
+  `audio_required` until audio exists, and is started separately afterwards (decision A2; FR-051).
 - Preview: 960×540, 30 fps, narration, burned-in subtitles, hand drawing.
 - Final: `ffprobe` reports 1920×1080, 30 fps, h264, aac, duration ≤ 300 s, ends with the attribution
   card (SC-011).
-- Subtitle cue starts within 0.25 s of word onsets; text matches narration (SC-013).
+- Subtitle cue starts within 0.25 s of the hand-annotated word onsets in the 3-scene golden set;
+  text matches narration (SC-013; decision A9). `pytest -m gpu -k sc013_drift` confirms the golden
+  set still matches the installed voice.
 - Drawing ends ≤ 1 s after narration in every scene (SC-014).
 - `pytest -m gpu -k "sc020 or sc021"`: preview ≤ 5 min, final ≤ 20 min.
 - SC-001 acceptance run: 30–60 s video, ≥ 2 technical diagrams, ≥ 1 illustration.
@@ -106,8 +125,12 @@ From an approved 6-scene storyboard:
 With the local test web server (fixtures for robots variants, redirects, paywall, listing page) and
 a live set of ≥ 10 public sites (run manually, never in CI):
 
+- A submitted URL becomes an **intake**, not a project; it is not in the project list while its
+  checks run (decision A1).
 - PDF link and HTML article produce the same metadata view; HTML references show URL + heading +
   quote (scenarios 1–3).
+- A page declaring a full-text PDF pauses the intake and offers page or PDF (scenario 4).
+- Every rejected URL leaves no project and no intake, and shows its specific error (scenarios 5–9).
 - Robots disallowed / unreadable → nothing fetched; absent → only the page and its images, one at a
   time (SC-009).
 - Private address, redirect to private address, credentials in URL, >5 redirects → rejected (SC-010).
@@ -116,6 +139,7 @@ a live set of ≥ 10 public sites (run manually, never in CI):
 
 ### Polish
 
-- Full SC sweep on the evaluation sets; benchmark report records hardware, driver, Ollama version
-  and the `models.lock` hash.
+- Full SC sweep on the evaluation sets (openly licensed articles committed; others downloaded into
+  `corpus/external/`); benchmark report records hardware, driver, Ollama version and the
+  `models.lock` hash.
 - Real hand asset in place; `THIRD_PARTY_LICENSES.md` complete; diagnostics export redacted.

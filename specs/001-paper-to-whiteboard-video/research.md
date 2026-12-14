@@ -171,8 +171,21 @@ audio length within 1 %): within a sentence, distribute time by phoneme count fr
 output; this is logged and counted. The SC-013 check in the evaluation suite fails if any cue in the
 benchmark set used the fallback with an estimated error above 0.25 s.
 
-**Verification**: an evaluation test compares derived word starts with an independent forced
-alignment on the benchmark narrations. That alignment is test-only tooling and not shipped.
+**Verification** (decision A9, 2026-12-15): no forced-aligner dependency. A small fixed **golden
+set** of 3 scenes is stored as a fixture. For each scene it holds:
+- the narration text;
+- the sidecar output captured once with the pinned voice and synthesis parameters (WAV plus
+  alignment data);
+- word onsets annotated by hand on that WAV, following
+  `backend/tests/eval/sc013_annotation_protocol.md`.
+
+Two checks use it:
+- **SC-013 check** (no marker; fast, runs in the default suite): feeds the stored sidecar output through
+  the product's word-timing and cue pipeline and requires every cue to start within 0.25 s of the
+  annotated onset of its first word.
+- **Drift check** (marked `gpu`; needs the installed voice): re-synthesizes the 3 scenes and fails
+  when the output no longer matches the stored output, so that a voice or Piper change forces
+  re-annotation.
 
 **Alternatives considered**: Whisper-family word timestamps (MIT): an extra 0.1–1.5 GB model and
 recognition errors on technical words. torchaudio MMS forced alignment: weights are CC-BY-NC,
@@ -267,7 +280,7 @@ and supervised by the application.
   recorded in [plan.md](plan.md)).
 - **Order**: FIFO by a monotonically increasing `queue_seq`.
 - **Job states**: `queued → running → completed | failed | cancelled`, plus `interrupted` and `held`
-  (see [data-model.md](data-model.md#job)).
+  (see [data-model.md](data-model.md#job-and-jobunit-research-r8)).
 - **Work units**: each job is split into units (a section chunk, a scene's audio, a scene's video
   segment, a model file). A unit is complete only when its output is committed to the cache (R9).
   On resume, completed units are skipped.
@@ -278,8 +291,15 @@ and supervised by the application.
   "not resumed", and their steps show as not started.
 - **Dependency invalidation**: every job records its input artifacts (kind, id, version). Editing
   an artifact cancels **queued** jobs that depend on it, with a message (FR-005a). A **running** job
-  that depends on it is also cancelled after the user confirms in the edit dialog, because its output
-  would no longer match an approved input (FR-003).
+  that depends on it is cancelled only after the user confirms, because its output would no longer
+  match an approved input (FR-003). Mechanism (decision A4): the script and storyboard `PATCH`
+  endpoints answer `409 running_job_conflict` naming the job; the client repeats the request with
+  `confirm=true`, and the server cancels the job and applies the edit.
+- **Separate audio and render steps** (decision A2): `generate_media` (scene audio, word timings,
+  cues, timing plans) is a user-started heavy job of its own. `render_preview` and `render_final`
+  are started separately, so the user can listen to every scene first (FR-051).
+- **URL intake** (decision A1): URL fetching and every check run as an `intake_url` job in the
+  light lane, which has no project. The project is created only on success (see R10).
 - **Cancellation**: a cancel flag checked between units; child processes (FFmpeg, Piper requests)
   are terminated; an Ollama request is aborted by closing its stream.
 - **Progress**: the worker writes progress (units done/total, current unit, ETA) at least every 2 s;
@@ -367,6 +387,17 @@ images), built on `httpx` with proxies disabled (`trust_env=False`) and redirect
   the meaningful-article check (FR-017, SC-008). There is no retry with another identity, mirror or
   archive.
 
+- **URL intake** (decision A1, 2026-12-15): a submitted URL becomes an **intake**, not a project,
+  and does not appear in the project list. The `intake_url` job runs every check:
+  - URL, SSRF, robots.txt, access, size and content type (this section);
+  - extraction, language and meaningful article (R11).
+
+  Only when all of them pass are the Project, Source and Article created, in one transaction.
+  A rejection deletes the intake and everything it fetched, and leaves the specific error on the
+  job. A declared full-text PDF pauses the intake for the user's choice (FR-016). A re-fetch
+  (FR-020) runs the same pipeline for an existing project. See
+  [data-model.md](data-model.md#intake-url-submission-decision-a1).
+
 **Alternatives considered**: `urllib.robotparser` (no RFC 9309 wildcard support); requests (same
 SSRF work, no async streaming); letting trafilatura fetch (bypasses all of the above, so forbidden).
 
@@ -399,6 +430,13 @@ SSRF work, no async streaming); letting trafilatura fetch (bypasses all of the a
 - **Script-only pages**: if raw HTML has script-heavy markers and the main text is short → "content
   needs scripts to appear" (FR-022).
 - **Multi-page detection**: `rel="next"` or pagination patterns → a warning, never a fetch.
+- **Reference list** (decision A10): the section whose heading is classified as references,
+  bibliography, works cited or literature cited (same classifier style as the standard sections) is
+  split into entries and stored as `Article.references`; used by the citation check (R12).
+- **Formula marking** (decision A11): blocks containing formulas or mathematical notation get
+  `has_formula = true`. Signals are generic for every site and paper:
+  - **PDF**: math fonts, and the density of mathematical symbols and Unicode math characters;
+  - **HTML**: MathML, TeX delimiters, and images with TeX `alt` text.
 
 **Alternatives considered**: readability-lxml (Apache-2.0, weaker metadata); headless browser
 rendering (out of scope: never execute page scripts).
@@ -426,9 +464,16 @@ rendering (out of scope: never execute page scripts).
 5. **Meaning check** (FR-025a): the model rates each sourced statement against its quotes as
    supported / not supported / unclear, with a reason. Timeouts, errors or invalid output become
    **unclear** (edge case). Results are cached per (statement, quotes, model digest, prompt
-   version).
-6. **Citations** (FR-026): the schema has no citation field; any reference-like pattern (author-year,
-   [n], DOI) in generated text must match the article's own reference list or is flagged.
+   version). **Formulas** (decision A11): a statement whose reference points to a block marked
+   `has_formula` is rated **unclear** without asking the model, with a fixed reason, and goes
+   through the normal flag, fix or accept flow. This applies the spec edge case "formulas that
+   cannot be read reliably are not narrated as facts" deterministically; prompts still ask for
+   spoken form.
+6. **Citations** (FR-026, decision A10): the schema has no citation field. Any reference-like
+   pattern (author-year, [n], DOI) in generated text must match an entry of `Article.references`
+   (the detected reference or bibliography section). Otherwise it is flagged as
+   `unsupported_citation` and blocks approval unless the user fixes or accepts it. When no reference
+   section was detected, every citation pattern is flagged.
 7. **User-written text**: marked `user_written`; a sentence the user marks as factual without a
    fact reference is shown as unsourced and blocks approval unless accepted.
 
@@ -445,7 +490,9 @@ rendering (out of scope: never execute page scripts).
   web server: Host header allowlist (blocks DNS rebinding), Origin check plus a per-launch SameSite
   token on every state-changing request (blocks cross-site requests from other tabs), upload
   streaming with the 50 MB cap, no filesystem paths in any response.
-- API types are generated from FastAPI's OpenAPI schema into the frontend, so UI and API stay in step.
+- API types are generated from FastAPI's OpenAPI schema into the frontend with **openapi-typescript**
+  (decision A12; MIT, checked against the npm registry on 2026-12-15 at version 7.13.0;
+  dev-only, never shipped), so UI and API stay in step.
 
 **Conflict check**: Next.js and FastAPI both comply; the adjustments are static export and
 telemetry off (see plan's preference table).
@@ -486,16 +533,33 @@ path-free messages (catalogue in [contracts/http-api.md](contracts/http-api.md#e
 
 ## R16. Testing strategy (Principle V: tests in every phase)
 
+Tests fall into three groups: **default** (no marker; fast; run after every change), **`eval`**
+(slow, CPU only; run at every phase checkpoint on any machine, with or without a GPU) and **`gpu`**
+(needs Ollama or the installed models; run at checkpoints on the benchmark machine). The default run
+is `pytest -m "not eval and not gpu"` (set through `addopts`); markers are registered with
+`--strict-markers`, so an unregistered marker fails the run. `scripts/check.sh` runs the default
+group, and `scripts/check.sh --eval` adds the `eval` group.
+
 | Layer | Tools | Runs | Covers |
 |---|---|---|---|
 | Unit (domain) | pytest, Hypothesis (MPL-2.0, test-only) | every change | approvals, durations, number check, quote matching, cue building, timing planner, cache keys, queue state machine |
 | Adapter integration | pytest; local HTTP test server with an injectable resolver (simulates private IPs, redirects, robots variants); fixture PDFs generated with reportlab (BSD) | every change | extraction, fetcher/SSRF/robots, SQLite repos, FFmpeg encode (ffprobe asserts), Piper sidecar |
 | Contract | pytest against the OpenAPI schema; fake ports implement the same Protocols | every change | API and port contracts |
-| Model-dependent evaluation | pytest marker `gpu` (needs Ollama + models) | at phase checkpoints | SC-003, SC-004a, SC-018–021 benchmarks, SC-013 alignment check |
+| Model-dependent evaluation | pytest marker `gpu` (needs Ollama + models) | at phase checkpoints | SC-003, SC-004a, SC-018–021 benchmarks, SC-013 drift check |
+| Slow tests without a GPU (decision A13 and its 2026-12-15 follow-ups) | pytest marker `eval` (in `backend/tests/eval/`, or in `integration/` for T240); no GPU needed | at every phase checkpoint, on any machine (`scripts/check.sh --eval`) | SC-006 PDF extraction on committed openly licensed PDFs; SC-022 no-figures check on a rendered preview and full 1920×1080 video |
+| Fast model-free evaluation (decision A9) | pytest, **no marker**, in `backend/tests/eval/` | every change | SC-013 golden-set check |
 | Frontend | Vitest + Testing Library; Playwright (Apache-2.0) end-to-end against a backend with fake model adapters | every change / checkpoints | flows, approvals, queue UI |
 
 Language-model steps are tested with a **deterministic fake model adapter** replaying recorded
 JSON, so the default test run needs no GPU and no network.
+
+**Test articles** (decision A8): only articles licensed CC-BY or more permissively (for example
+PLOS, eLife, or arXiv papers under CC-BY) are committed. They live under
+`backend/tests/fixtures/corpus/open/`, and `backend/tests/fixtures/corpus/MANIFEST.toml` records
+each one's source URL, license, retrieval date, attribution and sha256. Articles that are not
+openly licensed are never committed. They are listed in the manifest with `committed = false`, and
+`backend/tests/fixtures/corpus/download.py` fetches them into the git-ignored
+`backend/tests/fixtures/corpus/external/`. Synthetic fixtures are unaffected.
 
 ---
 

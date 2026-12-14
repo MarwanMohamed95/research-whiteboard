@@ -14,6 +14,12 @@ reviewed source of truth for its shape.
   per-launch `X-RWB-Token` header (value from a SameSite=Strict cookie set with the UI) → else `403`.
 - **Optimistic concurrency**: versioned artifacts return `ETag: "<version>"`. Edits must send
   `If-Match`; a stale version returns `409 version_conflict`.
+- **Edits that would cancel a running job** (decision A4; FR-003, FR-005a): the script and
+  storyboard `PATCH` endpoints first cancel queued jobs that depend on the edited artifact and list
+  them in `cancelled_jobs[]`. If a **running** job depends on it, the edit is not applied. The
+  response is `409 running_job_conflict` with `job: {id, kind, project_id}`. The client repeats the
+  same request with the query parameter `confirm=true`. The server then cancels that job and applies
+  the edit in one step.
 - **Long work** never runs inside a request: endpoints that start work return `202` with a `Job`.
 - **Responses never include filesystem paths** (NFR-007). Files are served by blob endpoints.
 
@@ -30,12 +36,15 @@ reviewed source of truth for its shape.
 | 403 | `address_not_allowed` | FR-008 (SSRF) |
 | 403 | `robots_disallowed`, `robots_unreadable` | FR-010 |
 | 403 | `not_publicly_accessible` | FR-009 |
-| 404 | `not_found` (the remote page), `unknown_project` | FR-011 |
+| 404 | `not_found` (the remote page), `unknown_project`, `unknown_intake` | FR-011 |
 | 408 | `timed_out` | FR-008 |
 | 413 | `html_too_large`, `article_too_long` | FR-008 |
 | 415 | `unsupported_content_type`, `script_only_page` | FR-008, FR-022 |
 | 422 | `no_article_found` (+ `reason`), `not_english`, `extraction_failed` | FR-017, FR-022 |
 | 409 | `version_conflict`, `approval_required`, `approval_blocked` (+ `blockers[]`), `duration_exceeded` (+ `over_by_s`) | FR-003, FR-030, FR-041, FR-057 |
+| 409 | `running_job_conflict` (+ `job {id, kind, project_id}`) | FR-003, FR-005a (decision A4) |
+| 409 | `audio_required` (scene audio missing for the approved storyboard version) | FR-051 (decision A2) |
+| 409 | `intake_needs_choice` (+ `full_text_pdf_offer`) | FR-016 (decision A1) |
 | 409 | `models_not_installed`, `hardware_insufficient` (+ `unavailable_steps[]`) | NFR-001a, NFR-011 |
 | 502 | `unreachable`, `too_many_redirects` | FR-008, FR-011 |
 | 507 | `disk_full` | edge case |
@@ -55,15 +64,30 @@ reviewed source of truth for its shape.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/projects` | List (id, title, stage, updated_at, active job summary) |
-| POST | `/api/projects` | `multipart/form-data` with `file` (PDF) **or** JSON `{url}`. Validates synchronously (type, size, URL, SSRF pre-check), then `202 {project, job}` for extraction/fetch. Rejections use the error codes above; no project is created (User Story 5) |
+| POST | `/api/projects` | `multipart/form-data` with `file` (PDF). Validates synchronously (type, size, structure), then `202 {project, job}` for extraction. Rejections use the error codes above. URLs go through `/api/intakes` instead |
 | GET | `/api/projects/{id}` | Project + stage + per-step status (FR-005) |
 | DELETE | `/api/projects/{id}` | Delete (FR-001); cancels its jobs |
 | PUT | `/api/projects/{id}/target-length` | `{seconds: 30..300}` (FR-027) |
-| POST | `/api/projects/{id}/source/refetch` | New source version; resets approvals (FR-020) |
-| POST | `/api/projects/{id}/source/use-full-text-pdf` | Accept the FR-016 offer |
+| POST | `/api/projects/{id}/source/refetch` | `202 {intake, job}`: runs the intake checks again for the project's URL. Success → new source version, all approvals reset (FR-020); rejection → project unchanged, error on the job |
 | GET | `/api/projects/{id}/article` | Metadata (found/missing), sections, standard sections found/missing, figures/tables with extraction status, warnings |
 | GET | `/api/projects/{id}/figures/{fid}/image` | Reference image (PNG re-encode) for review only (FR-021a) |
 | GET | `/api/projects/{id}/references/{block_id}?start=&end=` | Quote + location for the traceability view (FR-062) |
+
+## URL intake (decision A1)
+
+A submitted URL becomes an intake, not a project. Intakes do not appear in `/api/projects`. A
+project exists only after every check passes (User Story 5 scenarios 5 and 9; SC-010).
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/intakes` | JSON `{url}`. Validates synchronously (scheme, credentials, IP literal) → `400` codes above; then `202 {intake, job}` (`intake_url`, light lane) |
+| GET | `/api/intakes/{intake_id}` | `{id, requested_url, state: created\|fetching\|checking\|needs_choice, full_text_pdf_offer?, job_id}`. After acceptance or rejection the intake is deleted → `404 unknown_intake`; the outcome is on the job |
+| POST | `/api/intakes/{intake_id}/choice` | `{source: page\|pdf}` when `state = needs_choice` (FR-016) → `202 {intake, job}` to continue |
+| DELETE | `/api/intakes/{intake_id}` | Abandon an intake (cancels its job, deletes fetched data) |
+
+Outcome: `GET /api/jobs/{job_id}` and the events `intake.accepted {intake_id, project_id}` /
+`intake.rejected {intake_id, error{code, message, hint}}`. A rejection deletes the intake record
+and everything it fetched; the job keeps only the path-free error.
 
 ## Analysis and script
 
@@ -73,7 +97,7 @@ reviewed source of truth for its shape.
 | GET | `/api/projects/{id}/analysis` | Analysis with items, fact references, checks |
 | POST | `/api/projects/{id}/script/generate` | `202 Job` (heavy); needs analysis |
 | GET | `/api/projects/{id}/script` | Current version (sections, sentences, checks, durations, blockers[]) + `ETag` |
-| PATCH | `/api/projects/{id}/script` | `If-Match`; ops: `edit_sentence`, `insert_sentence`, `delete_sentence`, `set_sentence_kind`, `relink_sentence {fact_ids}`, `rename_section`. Creates a new version, revokes approval (FR-004, FR-031); cancels dependent jobs (FR-005a) |
+| PATCH | `/api/projects/{id}/script[?confirm=true]` | `If-Match`; ops: `edit_sentence`, `insert_sentence`, `delete_sentence`, `set_sentence_kind`, `relink_sentence {fact_ids}`, `rename_section`. Creates a new version, revokes approval (FR-004, FR-031); cancels queued dependent jobs (`cancelled_jobs[]`, FR-005a); `409 running_job_conflict` unless `confirm=true` when a running job depends on the script (decision A4) |
 | POST | `/api/projects/{id}/script/sections/{sid}/regenerate` | `{instruction?}` → `202 Job` (FR-032) |
 | POST | `/api/projects/{id}/script/flags/{statement_id}/accept` | Explicit acceptance (FR-025a) |
 | POST | `/api/projects/{id}/script/checks/retry` | Re-run the meaning check for unclear items → `202 Job` |
@@ -86,19 +110,24 @@ reviewed source of truth for its shape.
 |---|---|---|
 | POST | `/api/projects/{id}/storyboard/generate` | `202 Job`; `409 approval_required` without a valid script approval (FR-003) |
 | GET | `/api/projects/{id}/storyboard` | Scenes, estimates, blockers[] + `ETag` |
-| PATCH | `/api/projects/{id}/storyboard` | `If-Match`; ops: `edit_scene_narration`, `edit_element`, `set_drawing_order`, `set_animation`, `set_transition`, `add_scene`, `remove_scene`, `reorder_scenes`. New version, approval revoked |
+| PATCH | `/api/projects/{id}/storyboard[?confirm=true]` | `If-Match`; ops: `edit_scene_narration`, `edit_element`, `set_drawing_order`, `set_animation`, `set_transition`, `add_scene`, `remove_scene`, `reorder_scenes`, `relink_script {script_version}` (decision A3: requires a valid approval of that script version; re-runs the partition check and returns `narration_mismatch` / `unassigned_sentence` blockers). New version, approval revoked; queued dependents cancelled; `409 running_job_conflict` unless `confirm=true` (decision A4) |
 | POST | `/api/projects/{id}/storyboard/scenes/{scene_id}/regenerate` | `{target: visuals\|narration\|both, instruction?}` → `202 Job` (FR-040a) |
 | GET | `/api/projects/{id}/storyboard/scenes/{scene_id}/still.png` | Still of the final drawn state (FR-039); light job if not cached |
 | POST | `/api/projects/{id}/storyboard/flags/{statement_id}/accept` | FR-025a |
 | POST | `/api/projects/{id}/storyboard/approve` | `If-Match`; blockers as for the script (FR-041) |
 
-## Media, preview and export
+## Audio, preview and export
+
+Generating audio and rendering are **separate user-started steps** (decision A2; FR-051): the user
+generates audio, listens to each scene, and only then starts a render.
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/projects/{id}/render/preview` | `202 Job` (`generate_media` then `render_preview`); requires valid storyboard approval (FR-003) |
-| POST | `/api/projects/{id}/render/final` | `202 Job`; reuses cached media (SC-021) |
+| POST | `/api/projects/{id}/audio/generate` | `202 Job` (`generate_media`, heavy): scene audio, measured durations, word timings, cues and timing plans; requires valid storyboard approval (FR-003); reuses cached scenes (FR-058). Stops with `duration_exceeded` if the measured total exceeds 300 s (User Story 3 scenario 6) |
+| GET | `/api/projects/{id}/audio` | Per scene: `ready`, `duration_s`, `density_warning?`, `needs_regeneration` |
 | GET | `/api/projects/{id}/scenes/{scene_id}/audio.wav` | Listen before rendering (FR-051) |
+| POST | `/api/projects/{id}/render/preview` | `202 Job` (`render_preview`, heavy); requires valid storyboard approval (FR-003) and audio for every scene of that version, else `409 audio_required` |
+| POST | `/api/projects/{id}/render/final` | `202 Job` (`render_final`, heavy); same preconditions; reuses cached segments and audio (SC-021) |
 | GET | `/api/projects/{id}/renders` | List renders with state; only `complete` are playable (FR-059) |
 | GET | `/api/projects/{id}/renders/{rid}/video.mp4` | Range-capable download/stream |
 | GET | `/api/projects/{id}/renders/{rid}/subtitles.srt` | FR-053 |
@@ -108,20 +137,26 @@ reviewed source of truth for its shape.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/jobs?state=` | Queue view with positions (FR-005, FR-005a) |
+| GET | `/api/jobs/{job_id}` | One job, including `project_id` and `error` after it finishes (used for intake outcomes) |
 | POST | `/api/jobs/{job_id}/cancel` | Cancel queued or running (FR-005) |
 | GET | `/api/jobs/pending-resume` | After restart: `{interrupted[], held[]}` (interrupted first, FR-061) |
 | POST | `/api/jobs/resume` | `{resume: [job_id...], discard: [job_id...]}`; order is preserved, interrupted ahead of held |
-| GET | `/api/events` | Server-Sent Events: `job.progress`, `job.state`, `queue.changed`, `artifact.changed`, `system.changed` (progress at least every 5 s, NFR-005) |
+| GET | `/api/events` | Server-Sent Events: `job.progress`, `job.state`, `queue.changed`, `artifact.changed`, `system.changed`, `intake.accepted`, `intake.rejected` (progress at least every 5 s, NFR-005) |
 
 ## Shared response shapes (abridged)
 
 ```text
 Job            { id, kind, lane, state, queue_position?, progress{units_done,units_total,current,eta_s?},
                  error?{code,message,hint}, project_id?, created_at }
-Blocker        { kind: duration|number_unmatched|meaning_not_supported|meaning_unclear|unsourced|
-                       empty_scene|no_visual|unsourced_value, target_id, reason }
+Blocker        { kind: duration|number_unmatched|unsupported_citation|meaning_not_supported|
+                       meaning_unclear|unsourced|empty_scene|no_visual|unsourced_value|
+                       narration_mismatch|unassigned_sentence, target_id, reason }
+                 # unsupported_citation: FR-026, decision A10
+                 # meaning_unclear also covers statements whose source block has a formula (A11)
+                 # narration_mismatch / unassigned_sentence: storyboard relink, decision A3
 SourceRefView  { quote, location: {type:"pdf", page} | {type:"html", url, section_heading},
                  char_start, char_end }
+Intake         { id, requested_url, state, full_text_pdf_offer?, job_id }
 StepStatus     { step, status: not_started|queued|running|completed|failed|needs_reapproval,
                  queue_position?, job_id? }
 ```
