@@ -33,6 +33,24 @@ article URL, PDF or HTML, per constitution v1.1.0 and the clarification below.
   constitution v1.1.0, Principle VI): confirmed absent → only the submitted URL and its directly
   referenced resources may be fetched; unreadable → nothing is fetched from that site. Neither case
   implies copyright permission.
+- Q: Where do conceptual illustrations come from? → A: Only from a bundled library of SVG line-art
+  illustrations plus simple shapes built programmatically. When no library illustration fits, the
+  system composes simple labelled shapes. No image generation of any kind (local or remote) is used.
+- Q: Does the system check that a quote actually supports the meaning of its sentence? → A: Yes. In
+  addition to the quote-exists and number checks, the local language model checks every sourced
+  statement against its quote and rates it supported, not supported or unclear. Not supported or
+  unclear statements are flagged and block approval until the user fixes them or explicitly accepts
+  them.
+- Q: Can heavy generation steps run for several projects at the same time? → A: No. Only one heavy
+  step (language model, speech generation or rendering) runs at a time across the whole application;
+  others wait in a visible queue with their position, and editing and reviewing stay available in
+  every project meanwhile.
+- Q: How do the local AI models get onto the machine? → A: Through a one-time setup step in the
+  product that lists each model with its size and license and downloads only after the user agrees,
+  from fixed sources, verifying each file's checksum. After setup, everything runs offline.
+- Q: Can the user regenerate a single storyboard scene with AI? → A: Yes. The user can regenerate one
+  scene's visuals, its narration, or both, with an optional short instruction; all other scenes stay
+  unchanged, and regenerated narration goes through the same sourcing and meaning checks.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -77,6 +95,10 @@ regenerate another, and approve. Delivers an approved, traceable script that can
    system refuses and explains that script approval is required.
 7. **Given** an approved script, **When** the user edits any of its text, **Then** the script returns to
    "not approved" and must be approved again.
+8. **Given** a generated script containing a sentence whose quote does not support its meaning,
+   **When** the automatic meaning check runs, **Then** the sentence is flagged as not supported or
+   unclear with the reason, and script approval is blocked until the user edits, re-sources, removes
+   or explicitly accepts it.
 
 ---
 
@@ -111,6 +133,10 @@ and approve. Delivers an approved storyboard that fully describes the video.
    are flagged and block approval until fixed or removed.
 5. **Given** an unapproved storyboard, **When** the user tries to start asset generation or rendering,
    **Then** the system refuses and explains that storyboard approval is required.
+6. **Given** a generated storyboard, **When** the user regenerates one scene's visuals, narration or
+   both, with or without a short instruction, **Then** only that scene changes, every other scene
+   (including manual edits) stays exactly as it was, and any regenerated narration is checked and
+   flagged like generated script text.
 
 ---
 
@@ -290,6 +316,9 @@ message.
   the user and blocks approval until the user removes it or links it to a valid source.
 - User manually adds text with new factual claims: the claim is shown as "user-written, no source" so
   the user knowingly takes responsibility for it.
+- The automatic meaning check (FR-025a) fails, times out or returns invalid output for a statement:
+  the statement is rated unclear, never supported, so it is flagged and blocks approval like any
+  other unclear statement; the user can retry the check.
 
 #### Duration and timing
 
@@ -315,8 +344,15 @@ message.
   no partial file is presented as a finished video.
 - User cancels a long-running step: the step stops, completed work is kept, and the project returns to
   a consistent state.
-- Required local components (e.g. a speech voice or language model) are missing: the user is told
-  which component is missing before they start the affected step, not part-way through.
+- User starts a heavy step while another one is running (in the same or another project): the new
+  step is queued, not started, and the user sees its position in the queue (FR-005a).
+- Application is closed with heavy steps waiting in the queue: on reopen the queue is not restarted
+  automatically; the affected steps show as not started and the user starts them again.
+- Required local components (e.g. a speech voice or language model) are missing or failed checksum
+  verification: the user is told which component is missing before they start the affected step,
+  not part-way through, and is directed to the model setup (NFR-001a).
+- User declines the model setup or has no network during it: input, extraction and editing remain
+  usable; steps that need the missing models show as unavailable until setup is completed.
 - Machine has no suitable GPU or less than the minimum memory: the user is told before the first
   GPU-dependent step which steps cannot run; input, extraction and editing remain usable where they
   do not need the GPU.
@@ -346,8 +382,16 @@ message.
   checks MUST hold regardless of how the step is triggered.
 - **FR-004**: Any edit to an approved script or storyboard MUST reset that artifact's approval. Any
   reset of script approval MUST also reset storyboard approval.
-- **FR-005**: The system MUST show the user the current status of each step (not started, running
-  with progress, completed, failed, needs re-approval) and allow cancelling running steps.
+- **FR-005**: The system MUST show the user the current status of each step (not started, queued
+  with its position, running with progress, completed, failed, needs re-approval) and allow
+  cancelling queued and running steps.
+- **FR-005a**: Across the whole application, at most one heavy step MUST run at a time. Heavy steps
+  are those that use the language model (analysis, script and storyboard generation or
+  regeneration, the meaning check of FR-025a), speech generation, or rendering. Further heavy steps,
+  from the same or other projects, MUST wait in a first-in, first-out queue visible to the user.
+  While a heavy step runs or waits, the user MUST still be able to open, read, edit and review any
+  project; editing an artifact that a queued step depends on MUST remove that step from the queue
+  and tell the user.
 
 #### Article input
 
@@ -436,6 +480,13 @@ message.
 - **FR-025**: Every number (values, percentages, sample sizes, dates, statistical results) appearing in
   the analysis, script or diagrams MUST appear in the source passage it references. Numbers failing
   this check MUST be flagged and MUST block approval of the artifact containing them.
+- **FR-025a**: Besides checking that quotes exist (FR-024) and numbers match (FR-025), the system MUST
+  automatically check, on the user's machine, that each source reference supports the meaning of the
+  statement it is attached to (analysis items, script sentences and scene narration), and rate it
+  supported, not supported or unclear. Statements rated not supported or unclear MUST be visibly
+  flagged with the reason and MUST block approval of the artifact containing them until the user edits
+  the statement, links it to a different source, removes it, or explicitly accepts it. Each explicit
+  acceptance MUST be recorded with the approval it belongs to.
 - **FR-026**: The system MUST NOT generate citations to works other than those cited in the article
   itself.
 
@@ -474,15 +525,23 @@ message.
 - **FR-040**: Users MUST be able to edit scene narration and visual element content, reorder scenes,
   add new scenes, and remove scenes. Narration edits in the storyboard MUST follow the same sourcing
   and labelling rules as script edits.
+- **FR-040a**: Users MUST be able to regenerate a single scene, choosing its visual elements, its
+  narration, or both, optionally with a short instruction (e.g. "simpler diagram", "shorter"),
+  without changing any other scene, including other scenes' manual edits. Regenerated narration MUST
+  pass the same sourcing, number and meaning checks as generated script text (FR-024, FR-025,
+  FR-025a), and regenerating a scene counts as an edit for approval purposes (FR-004).
 - **FR-041**: Users MUST be able to explicitly approve the storyboard; approval MUST be blocked if any
-  scene has no narration or no visual element, any value is unsourced, or total estimated duration
-  exceeds 5 minutes.
+  scene has no narration or no visual element, any value is unsourced, any statement flagged by the
+  meaning check (FR-025a) is neither fixed nor accepted, or total estimated duration exceeds 5
+  minutes.
 
 #### Visual assets
 
-- **FR-042**: Conceptual illustrations MUST come from a bundled library of reusable hand-drawn style
-  illustrations or be built from simple programmatic vector shapes; the system MUST NOT depend on paid
-  image-generation services.
+- **FR-042**: Conceptual illustrations MUST come only from a bundled library of reusable hand-drawn
+  style vector (SVG) line-art illustrations, made of strokes the hand can draw, or be composed from
+  simple programmatic vector shapes. When no library illustration fits a concept, the system MUST
+  compose simple labelled shapes instead. The system MUST NOT use image generation of any kind,
+  local or remote.
 - **FR-043**: All vector graphics MUST be sanitized (no scripts, event handlers or external
   references) before display or rendering.
 - **FR-044**: Every bundled asset (hand, illustrations, fonts, voices) MUST have a license compatible
@@ -554,8 +613,16 @@ message.
 
 - **NFR-001 (Local-first)**: All processing — extraction, analysis, script and storyboard generation,
   speech, animation and rendering — MUST run on the user's own machine. The only network access in
-  normal use is fetching a user-submitted URL, its robots rules and the images it references. Any
-  optional cloud integration MUST be off by default.
+  normal use is fetching a user-submitted URL, its robots rules and the images it references. The
+  only other network access allowed is the one-time model setup of NFR-001a. Any optional cloud
+  integration MUST be off by default.
+- **NFR-001a (Model setup)**: Local AI models (language model and voice) MUST be installed through a
+  one-time setup step in the product. Before downloading, the setup MUST show each model's name, size
+  and license and MUST download nothing until the user agrees. Models MUST be downloaded only from
+  fixed sources defined in the product, and each file MUST be verified against a known checksum; a
+  file that fails verification MUST be discarded and reported. An interrupted setup MUST be resumable
+  without re-downloading completed files. After setup, the product MUST work with no network access
+  except fetching user-submitted URLs.
 - **NFR-002 (Zero cost)**: The MVP MUST NOT require any paid service, subscription or API key.
 - **NFR-003 (Privacy)**: Uploaded files, fetched articles and generated content MUST NOT leave the
   user's machine.
@@ -601,13 +668,15 @@ message.
 - **Figure / Table**: An extracted figure or table with caption, source location and (for tables)
   values.
 - **Source Reference**: A source location plus the verbatim quoted text, verified against the saved
-  article. Shared by analysis items, script sentences, scene narration and diagram values.
+  article, and a support rating (supported, not supported, unclear, or accepted by the user) for the
+  statement it is attached to. Shared by analysis items, script sentences, scene narration and diagram
+  values.
 - **Research Analysis**: Problem, method, contributions, key findings and limitations, each item with
   source references or a "not stated in the article" marker.
 - **Narration Script**: Versioned list of sections, each with sentences, source references,
   user-written markers and estimated duration. Has an approval state.
-- **Approval**: Record that a specific version of the script or storyboard was approved, and when;
-  invalidated by any edit.
+- **Approval**: Record that a specific version of the script or storyboard was approved, and when,
+  including any flagged statements the user explicitly accepted (FR-025a); invalidated by any edit.
 - **Storyboard**: Ordered list of scenes derived from one approved script version, with total
   estimated duration and an approval state.
 - **Scene**: Narration text, visual elements, drawing order, animation instructions, transition,
@@ -662,6 +731,10 @@ conditions, and are re-measured whenever any of them changes:
 - **SC-004**: On the same test set, a subject-matter reviewer finds no factual claim in any generated
   script that contradicts or is absent from the article in at least 9 of 10 articles, and every flagged
   claim was visibly marked before approval.
+- **SC-004a**: On the same test set, every sourced statement in an approved script or storyboard is
+  either rated supported by the automatic meaning check (FR-025a) or carries a recorded user
+  acceptance; and on a seeded set of at least 20 statements whose quote does not support them, at
+  least 80% are rated not supported or unclear.
 
 #### Extraction
 
@@ -750,7 +823,7 @@ conditions, and are re-measured whenever any of them changes:
   new, simplified whiteboard-style diagrams, charts and illustrations; originals never appear in the
   video (FR-021a).
 - **Hand asset**: A single, realistic, properly licensed image of a hand holding a marker is bundled
-  with the product; no image generation is used to create it.
+  with the product; no image generation is used to create it, or any other asset (FR-042).
 - **Voice**: At least one natural-sounding English voice is available locally; voice selection beyond
   that is out of scope.
 - **Baseline hardware**: As defined in NFR-011. Which GPU makes and drivers are supported depends on
@@ -763,4 +836,5 @@ conditions, and are re-measured whenever any of them changes:
   any access to content behind sign-in or paywalls.
 - **Dependencies**: Locally runnable, freely licensed components for language understanding, article
   extraction, speech and video encoding must exist for the target hardware; the specific components
-  are chosen during planning and documented with their licenses.
+  are chosen during planning and documented with their licenses. Their download sources, sizes and
+  checksums for the one-time model setup (NFR-001a) are also fixed in the plan.

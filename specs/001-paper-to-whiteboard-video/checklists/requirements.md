@@ -42,6 +42,13 @@
   - Benchmark Conditions defined (hardware, article size, model configuration, rendering
     settings); all time-based criteria (NFR-005, SC-015, SC-018 to SC-021) reference them.
   - Cross-references checked: every FR/SC referenced in the text is defined.
+- Validation iteration 4 (2026-12-14, after /speckit-clarify): all items still pass.
+  - Illustrations: bundled SVG library and programmatic shapes only, no image generation (FR-042).
+  - Automatic meaning check of every sourced statement, blocking approval when not supported or
+    unclear (FR-025a, SC-004a, FR-041, User Story 1 scenario 8).
+  - One heavy step at a time across the application, with a visible queue (FR-005, FR-005a).
+  - One-time, user-approved, checksum-verified model setup (NFR-001, NFR-001a).
+  - Single-scene AI regeneration (FR-040a, User Story 2 scenario 6).
 - The named output formats (SVG for diagrams; MP4, 1920x1080, 30 FPS, H.264, AAC) are product
   requirements stated by the user, not implementation choices, so they are kept in the spec.
   "Model configuration" in Benchmark Conditions names no model; the specific model is fixed in
