@@ -189,8 +189,8 @@ interruption, would make the tool impractical. It builds on Story 3.
 
 **Independent Test**: Export a 6-scene video, change scene 3's narration, re-approve, re-export, and
 confirm only scene 3's audio, visuals and video segment were regenerated. Then interrupt a render,
-restart the application, reopen the project and confirm the render continues from the last completed
-scene.
+restart the application, confirm the render is offered for resumption rather than restarted on its
+own, resume it, and confirm it continues from the last completed scene.
 
 **Acceptance Scenarios**:
 
@@ -200,7 +200,9 @@ scene.
    storyboard returns to "not approved" and must be re-approved before re-export.
 3. **Given** a project with an approved script and storyboard, **When** the application is closed and
    reopened, **Then** the project opens at the same step with all content, edits and approvals intact.
-4. **Given** a generation or render interrupted part-way, **When** the user resumes, **Then** work
+4. **Given** a generation or render interrupted part-way, **When** the application is reopened,
+   **Then** the interrupted step does not restart on its own but is offered to the user first, ahead
+   of any steps that were waiting in the queue, and **When** the user resumes it, **Then** work
    continues from the last completed step or scene rather than from the beginning.
 
 ---
@@ -339,15 +341,18 @@ message.
 #### Interruption and resources
 
 - Application closed, computer restarts or process crashes during generation: on reopen the project is
-  intact and generation resumes from the last completed step or scene.
+  intact and nothing restarts automatically. The interrupted step is listed first, ahead of any steps
+  that were waiting in the queue; if the user resumes it, it continues from the last completed step
+  or scene (FR-061).
 - Disk is full or the output location cannot be written: generation stops with a clear message, and
   no partial file is presented as a finished video.
 - User cancels a long-running step: the step stops, completed work is kept, and the project returns to
   a consistent state.
 - User starts a heavy step while another one is running (in the same or another project): the new
   step is queued, not started, and the user sees its position in the queue (FR-005a).
-- Application is closed with heavy steps waiting in the queue: on reopen the queue is not restarted
-  automatically; the affected steps show as not started and the user starts them again.
+- Application is closed with heavy steps waiting in the queue: on reopen nothing in the queue starts
+  automatically. The user is shown the steps that were waiting and chooses to resume all of them (in
+  their original order), some of them, or none; steps not resumed show as not started.
 - Required local components (e.g. a speech voice or language model) are missing or failed checksum
   verification: the user is told which component is missing before they start the affected step,
   not part-way through, and is directed to the model setup (NFR-001a).
@@ -391,7 +396,9 @@ message.
   from the same or other projects, MUST wait in a first-in, first-out queue visible to the user.
   While a heavy step runs or waits, the user MUST still be able to open, read, edit and review any
   project; editing an artifact that a queued step depends on MUST remove that step from the queue
-  and tell the user.
+  and tell the user. The queue MUST be saved; when the application reopens with steps still waiting,
+  none MUST start automatically: the system MUST list them and let the user resume all, some or none,
+  keeping their original order.
 
 #### Article input
 
@@ -591,8 +598,10 @@ message.
   including the saved source content, analysis, script versions, storyboard, approvals, assets, audio
   and rendered segments.
 - **FR-061**: After the application is closed, interrupted or crashes, reopening a project MUST
-  restore it to its last saved state, and interrupted long-running steps MUST resume from the last
-  completed unit of work (step or scene).
+  restore it to its last saved state. An interrupted long-running step MUST NOT restart
+  automatically: on reopen it MUST be listed first, ahead of the steps that were waiting in the queue
+  (FR-005a), and when the user chooses to resume it, it MUST continue from the last completed unit of
+  work (step or scene) rather than from the beginning.
 
 #### Traceability, attribution and copyright
 
