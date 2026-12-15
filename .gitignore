@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.import_linter_cache/
+.cache/
+
+# Node.js and Next.js (frontend)
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/playwright/.cache/
+
+# Local data directories (the app keeps its data in $XDG_DATA_HOME/research-whiteboard/;
+# these cover local overrides and runs inside the repository)
+/data/
+/.data/
+*.db
+*.db-wal
+*.db-shm
+blobs/
+logs/
+
+# Test corpus: articles that are not openly licensed are downloaded here, never committed (A8)
+backend/tests/fixtures/corpus/external/
+
+# Secrets and editor files
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+.idea/
+.vscode/

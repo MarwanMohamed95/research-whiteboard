@@ -62,7 +62,7 @@ script that does what CI would.
 layering contract is active, the frontend builds, and the license table matches the declared
 dependencies.
 
-- [ ] T001 Create branch `001-phase-0-setup` from an up-to-date `main` (`git fetch origin && git checkout main && git pull --ff-only origin main && git checkout -b 001-phase-0-setup`); no files change — Refs: Development Workflow
+- [X] T001 Create branch `001-phase-0-setup` from an up-to-date `main` (`git fetch origin && git checkout main && git pull --ff-only origin main && git checkout -b 001-phase-0-setup`); no files change — Refs: Development Workflow
 
 ### Tests for Phase 0 (write first, confirm they fail)
 
@@ -85,7 +85,7 @@ dependencies.
 - [ ] T015 [P] Configure Vitest and Testing Library in `frontend/vitest.config.ts` and `frontend/tests/setup.ts` — Refs: Principle V
 - [ ] T016 [P] Configure Playwright in `frontend/playwright.config.ts` with a smoke spec `frontend/e2e/smoke.spec.ts` that loads the built static export — Refs: Principle V
 - [ ] T017 [P] Create the `backend/models.lock` skeleton: TOML `[[model]]` entries for `llm:qwen3:8b-q4_K_M` and `voice:en_US-ljspeech-high` with the fields `id`, `kind`, `source`, `revision`, `digest`/`sha256`, `size_bytes`, `license` (values are filled in T086) — Refs: NFR-001a
-- [ ] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
+- [X] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
 - [ ] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
 - [ ] T020 Implement `scripts/check.sh`, the local CI-equivalent: `ruff`, `mypy`, `lint-imports`, `pytest` (the default suite, excluding `eval` and `gpu`), `check_licenses.py`, `npm --prefix frontend test`, `npm --prefix frontend run build`. The `--eval` option also runs `pytest -m eval` after the default suite and treats "no tests collected" as a pass, so it works in phases that have no `eval` tests yet — Refs: Principle V
 
