@@ -70,7 +70,7 @@ dependencies.
 - [X] T003 [P] Write a layering test that runs the import-linter contracts programmatically and fails if `backend/.importlinter` is missing, has no contracts, or is broken, in `backend/tests/contract/test_layering.py` — Refs: Principle IV
 - [X] T004 [P] Write a test-harness test asserting that the default `pytest` run deselects the `eval` and `gpu` markers, that a test with an unregistered marker fails the run (strict markers), and that a socket connection to a non-loopback address raises during tests, in `backend/tests/unit/test_test_harness.py` — Refs: NFR-001, Principle V
 - [X] T005 [P] Write a Vitest smoke test that renders the root layout and asserts `<html lang="en" dir="ltr">`, in `frontend/tests/layout.test.tsx` — Refs: NFR-010
-- [ ] T006 [P] Write a license-table test asserting that every dependency declared in `backend/pyproject.toml`, `tts-sidecar/pyproject.toml` and `frontend/package.json` has a row in `THIRD_PARTY_LICENSES.md`, in `backend/tests/contract/test_license_table.py` — Refs: Principle II, FR-044
+- [X] T006 [P] Write a license-table test asserting that every dependency declared in `backend/pyproject.toml`, `tts-sidecar/pyproject.toml` and `frontend/package.json` has a row in `THIRD_PARTY_LICENSES.md`, in `backend/tests/contract/test_license_table.py` — Refs: Principle II, FR-044
 
 ### Implementation for Phase 0
 
@@ -86,7 +86,7 @@ dependencies.
 - [X] T016 [P] Configure Playwright in `frontend/playwright.config.ts` with a smoke spec `frontend/e2e/smoke.spec.ts` that loads the built static export — Refs: Principle V
 - [X] T017 [P] Create the `backend/models.lock` skeleton: TOML `[[model]]` entries for `llm:qwen3:8b-q4_K_M` and `voice:en_US-ljspeech-high` with the fields `id`, `kind`, `source`, `revision`, `digest`/`sha256`, `size_bytes`, `license` (values are filled in T086) — Refs: NFR-001a
 - [X] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
-- [ ] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
+- [X] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
 - [ ] T020 Implement `scripts/check.sh`, the local CI-equivalent: `ruff`, `mypy`, `lint-imports`, `pytest` (the default suite, excluding `eval` and `gpu`), `check_licenses.py`, `npm --prefix frontend test`, `npm --prefix frontend run build`. The `--eval` option also runs `pytest -m eval` after the default suite and treats "no tests collected" as a pass, so it works in phases that have no `eval` tests yet — Refs: Principle V
 
 ### Checkpoint for Phase 0
