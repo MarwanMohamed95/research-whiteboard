@@ -36,7 +36,7 @@ dataset), with sources and sizes. **Nothing downloads until you agree** (NFR-001
 ```bash
 uv run --project backend pytest                       # default group = -m "not eval and not gpu": fast unit, integration, contract tests and the SC-013 golden set; no GPU, no network
 uv run --project backend pytest -m eval               # slow tests that need no GPU (SC-006, SC-022 no-figures video); run at every checkpoint, on any machine
-uv run --project backend pytest -m gpu                # evaluation/benchmarks (Ollama + models required); benchmark machine
+uv run --project backend pytest -m gpu                # evaluation/benchmarks needing the GPU, Ollama or an installed model; benchmark machine
 scripts/check.sh                                      # local CI: lint, types, layering, default pytest group, licenses, frontend tests and build
 scripts/check.sh --eval                               # the same plus the eval group; every phase checkpoint runs this
 uv run --project backend python backend/tests/fixtures/corpus/download.py   # optional: fetch non-open eval articles into the git-ignored corpus/external/
@@ -65,8 +65,9 @@ the `gpu` tests listed for that phase, on the benchmark machine.
    editing an input of a queued job removes it with a message (FR-005a).
 3. Model setup with a local fake registry: decline → nothing downloaded; accept → a corrupted file is
    rejected by checksum; interrupt → resume continues without re-downloading completed files.
-4. Machine below minimum (simulated probe): GPU steps are listed as unavailable; upload and editing
-   still work (NFR-011).
+4. Machine below minimum (simulated probe): GPU steps are listed as unavailable; light-lane steps and
+   opening and editing projects still work (NFR-011). Upload arrives in Phase 2 and is re-checked at
+   the User Story 1 checkpoint (decision A6).
 5. Logs contain stage, IDs, duration and outcome, and no absolute paths (NFR-006).
 
 ### User Story 1 (script)
@@ -80,8 +81,10 @@ listed in `corpus/MANIFEST.toml`):
 - Set target 30 s with a long script: approval is blocked with "over by N s" (5).
 - A seeded unsupported sentence is flagged with a reason and blocks approval until it is fixed or
   accepted (8; FR-025a).
-- A statement sourced from a block containing a formula is rated unclear automatically; a citation
-  that is not in the article's reference list is flagged `unsupported_citation` (decisions A10, A11).
+- A statement sourced from a block containing a formula is rated unclear automatically and has no
+  accept option (`409 formula_statement_not_acceptable` if accepted through the API); editing,
+  re-sourcing or removing it clears the flag. A citation that is not in the article's reference
+  list is flagged `unsupported_citation` (decisions A10, A11).
 - Edit the script while a dependent job runs: the edit returns `409 running_job_conflict` naming
   the job; confirming cancels the job and applies the edit (decision A4).
 - `pytest -m eval -k sc006` (no GPU; also run by `scripts/check.sh --eval`): SC-006 on the committed openly licensed PDFs.
@@ -116,8 +119,9 @@ From an approved 6-scene storyboard:
 
 ### User Story 4 (single-scene rebuild and resume)
 
-- Change scene 3 narration, re-approve, re-export: logs show cache hits for scenes 1–2 and 4–6
-  segments and audio; re-export time ≤ 35 % of the full export (SC-015).
+- Change scene 3 narration, re-approve, run **Generate audio** (only scene 3 is synthesized), then
+  re-export: logs show cache hits for scenes 1–2 and 4–6 segments and audio; Generate audio plus
+  re-export take ≤ 35 % of the full export, audio included (SC-015; decision A2).
 - Kill the app mid-render; restart: render offered first, resumes from the next scene (SC-016).
 
 ### User Story 5 (URLs)

@@ -44,17 +44,19 @@ reviewed source of truth for its shape.
 | 409 | `version_conflict`, `approval_required`, `approval_blocked` (+ `blockers[]`), `duration_exceeded` (+ `over_by_s`) | FR-003, FR-030, FR-041, FR-057 |
 | 409 | `running_job_conflict` (+ `job {id, kind, project_id}`) | FR-003, FR-005a (decision A4) |
 | 409 | `audio_required` (scene audio missing for the approved storyboard version) | FR-051 (decision A2) |
-| 409 | `intake_needs_choice` (+ `full_text_pdf_offer`) | FR-016 (decision A1) |
+| 409 | `formula_statement_not_acceptable` (accept refused: the statement's source block contains a formula; edit, re-source or remove it) | FR-025a, spec edge case on formulas (decision A11) |
+| 409 | `intake_not_awaiting_choice` (a choice sent for an intake that is not in `needs_choice`) | FR-016 (decision A1) |
 | 409 | `models_not_installed`, `hardware_insufficient` (+ `unavailable_steps[]`) | NFR-001a, NFR-011 |
 | 502 | `unreachable`, `too_many_redirects` | FR-008, FR-011 |
 | 507 | `disk_full` | edge case |
+| — (job error) | `llm_output_invalid` (model output still invalid after 2 retries), `gpu_out_of_memory` | Principle III, NFR-004 |
 
 ## System and setup
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/system` | `SystemCheck` (data-model) incl. `unavailable_steps[]` (NFR-011) |
-| POST | `/api/system/check` | Re-run hardware/dependency checks (light job) |
+| POST | `/api/system/check` | Re-run hardware/dependency checks (`system_check` job, light lane) |
 | GET | `/api/setup/models` | Models from `models.lock`: name, size, license, source, state (NFR-001a) |
 | POST | `/api/setup/models/consent` | Body `{model_ids[]}` → records consent, enqueues `model_setup` job |
 | POST | `/api/diagnostics/export` | Returns a zip of redacted logs + system report (NFR-006) |
@@ -82,10 +84,11 @@ project exists only after every check passes (User Story 5 scenarios 5 and 9; SC
 |---|---|---|
 | POST | `/api/intakes` | JSON `{url}`. Validates synchronously (scheme, credentials, IP literal) → `400` codes above; then `202 {intake, job}` (`intake_url`, light lane) |
 | GET | `/api/intakes/{intake_id}` | `{id, requested_url, state: created\|fetching\|checking\|needs_choice, full_text_pdf_offer?, job_id}`. After acceptance or rejection the intake is deleted → `404 unknown_intake`; the outcome is on the job |
-| POST | `/api/intakes/{intake_id}/choice` | `{source: page\|pdf}` when `state = needs_choice` (FR-016) → `202 {intake, job}` to continue |
+| POST | `/api/intakes/{intake_id}/choice` | `{choice: page\|pdf}` (`Intake.choice`) when `state = needs_choice` (FR-016) → `202 {intake, job}`: a new `intake_url` job continues the intake; otherwise `409 intake_not_awaiting_choice` |
 | DELETE | `/api/intakes/{intake_id}` | Abandon an intake (cancels its job, deletes fetched data) |
 
-Outcome: `GET /api/jobs/{job_id}` and the events `intake.accepted {intake_id, project_id}` /
+Progress and outcome: `GET /api/jobs/{job_id}` and the events `intake.needs_choice {intake_id,
+full_text_pdf_offer}` (the job has completed and waits for the user's choice), `intake.accepted {intake_id, project_id}` /
 `intake.rejected {intake_id, error{code, message, hint}}`. A rejection deletes the intake record
 and everything it fetched; the job keeps only the path-free error.
 
@@ -99,7 +102,7 @@ and everything it fetched; the job keeps only the path-free error.
 | GET | `/api/projects/{id}/script` | Current version (sections, sentences, checks, durations, blockers[]) + `ETag` |
 | PATCH | `/api/projects/{id}/script[?confirm=true]` | `If-Match`; ops: `edit_sentence`, `insert_sentence`, `delete_sentence`, `set_sentence_kind`, `relink_sentence {fact_ids}`, `rename_section`. Creates a new version, revokes approval (FR-004, FR-031); cancels queued dependent jobs (`cancelled_jobs[]`, FR-005a); `409 running_job_conflict` unless `confirm=true` when a running job depends on the script (decision A4) |
 | POST | `/api/projects/{id}/script/sections/{sid}/regenerate` | `{instruction?}` → `202 Job` (FR-032) |
-| POST | `/api/projects/{id}/script/flags/{statement_id}/accept` | Explicit acceptance (FR-025a) |
+| POST | `/api/projects/{id}/script/flags/{statement_id}/accept` | Explicit acceptance (FR-025a). `409 formula_statement_not_acceptable` when the statement is sourced from a formula block (decision A11) |
 | POST | `/api/projects/{id}/script/checks/retry` | Re-run the meaning check for unclear items → `202 Job` |
 | POST | `/api/projects/{id}/script/approve` | `If-Match`; `409 approval_blocked {blockers[]}` or `duration_exceeded {over_by_s}` (User Story 1 scenarios 5, 8) |
 | GET | `/api/projects/{id}/script/export` | Text document with references and attribution (FR-063, FR-064) |
@@ -113,7 +116,7 @@ and everything it fetched; the job keeps only the path-free error.
 | PATCH | `/api/projects/{id}/storyboard[?confirm=true]` | `If-Match`; ops: `edit_scene_narration`, `edit_element`, `set_drawing_order`, `set_animation`, `set_transition`, `add_scene`, `remove_scene`, `reorder_scenes`, `relink_script {script_version}` (decision A3: requires a valid approval of that script version; re-runs the partition check and returns `narration_mismatch` / `unassigned_sentence` blockers). New version, approval revoked; queued dependents cancelled; `409 running_job_conflict` unless `confirm=true` (decision A4) |
 | POST | `/api/projects/{id}/storyboard/scenes/{scene_id}/regenerate` | `{target: visuals\|narration\|both, instruction?}` → `202 Job` (FR-040a) |
 | GET | `/api/projects/{id}/storyboard/scenes/{scene_id}/still.png` | Still of the final drawn state (FR-039); light job if not cached |
-| POST | `/api/projects/{id}/storyboard/flags/{statement_id}/accept` | FR-025a |
+| POST | `/api/projects/{id}/storyboard/flags/{statement_id}/accept` | Explicit acceptance (FR-025a). `409 formula_statement_not_acceptable` when the narration is sourced from a formula block (decision A11) |
 | POST | `/api/projects/{id}/storyboard/approve` | `If-Match`; blockers as for the script (FR-041) |
 
 ## Audio, preview and export
@@ -141,7 +144,7 @@ generates audio, listens to each scene, and only then starts a render.
 | POST | `/api/jobs/{job_id}/cancel` | Cancel queued or running (FR-005) |
 | GET | `/api/jobs/pending-resume` | After restart: `{interrupted[], held[]}` (interrupted first, FR-061) |
 | POST | `/api/jobs/resume` | `{resume: [job_id...], discard: [job_id...]}`; order is preserved, interrupted ahead of held |
-| GET | `/api/events` | Server-Sent Events: `job.progress`, `job.state`, `queue.changed`, `artifact.changed`, `system.changed`, `intake.accepted`, `intake.rejected` (progress at least every 5 s, NFR-005) |
+| GET | `/api/events` | Server-Sent Events: `job.progress`, `job.state`, `queue.changed`, `artifact.changed`, `system.changed`, `intake.needs_choice`, `intake.accepted`, `intake.rejected` (progress at least every 5 s, NFR-005) |
 
 ## Shared response shapes (abridged)
 
@@ -150,9 +153,10 @@ Job            { id, kind, lane, state, queue_position?, progress{units_done,uni
                  error?{code,message,hint}, project_id?, created_at }
 Blocker        { kind: duration|number_unmatched|unsupported_citation|meaning_not_supported|
                        meaning_unclear|unsourced|empty_scene|no_visual|unsourced_value|
-                       narration_mismatch|unassigned_sentence, target_id, reason }
+                       narration_mismatch|unassigned_sentence, target_id, reason, acceptable }
                  # unsupported_citation: FR-026, decision A10
-                 # meaning_unclear also covers statements whose source block has a formula (A11)
+                 # meaning_unclear also covers statements whose source block has a formula (A11);
+                 #   those have acceptable: false, and the UI offers no accept action
                  # narration_mismatch / unassigned_sentence: storyboard relink, decision A3
 SourceRefView  { quote, location: {type:"pdf", page} | {type:"html", url, section_heading},
                  char_start, char_end }

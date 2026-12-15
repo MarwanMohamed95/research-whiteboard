@@ -275,7 +275,7 @@ domain never depends on it (Principle IV).
 and supervised by the application.
 
 - **Lanes**: one **heavy lane** with exactly one slot (language model, speech, video rendering,
-  per FR-005a) and one **light lane** for extraction, fetching, still previews and setup downloads.
+  per FR-005a) and one **light lane** for extraction, fetching, still previews, system checks and setup downloads.
   Scene stills are counted as light: they are a single frame, not video rendering (interpretation
   recorded in [plan.md](plan.md)).
 - **Order**: FIFO by a monotonically increasing `queue_seq`.
@@ -299,7 +299,9 @@ and supervised by the application.
   cues, timing plans) is a user-started heavy job of its own. `render_preview` and `render_final`
   are started separately, so the user can listen to every scene first (FR-051).
 - **URL intake** (decision A1): URL fetching and every check run as an `intake_url` job in the
-  light lane, which has no project. The project is created only on success (see R10).
+  light lane, which has no project. The project is created only on success (see R10). When the
+  page declares a full-text PDF, the job completes with the intake waiting for the user's choice
+  (`needs_choice`); the choice starts a new `intake_url` job, so no job waits on the user.
 - **Cancellation**: a cancel flag checked between units; child processes (FFmpeg, Piper requests)
   are terminated; an Ollama request is aborted by closing its stream.
 - **Progress**: the worker writes progress (units done/total, current unit, ETA) at least every 2 s;
@@ -435,7 +437,13 @@ SSRF work, no async streaming); letting trafilatura fetch (bypasses all of the a
   split into entries and stored as `Article.references`; used by the citation check (R12).
 - **Formula marking** (decision A11): blocks containing formulas or mathematical notation get
   `has_formula = true`. Signals are generic for every site and paper:
-  - **PDF**: math fonts, and the density of mathematical symbols and Unicode math characters;
+  - **PDF**: any text run in a math font (font names containing `Math`, or the TeX math fonts
+    `CMMI`, `CMSY`, `CMEX`, `MSAM`, `MSBM`), or mathematical characters making up at least 15 % of
+    the block's non-space characters, with at least 3 of them. Mathematical characters are Unicode
+    category `Sm`, the Mathematical Alphanumeric Symbols block (U+1D400–U+1D7FF) and Greek letters.
+    A single symbol such as α in a p-value sentence does not mark the block. These are starting
+    values (approved 2026-12-15): if the extraction tests (T101 fixtures, T120) or the SC-006 set
+    show misclassified blocks, the thresholds are recalibrated and the new values recorded here;
   - **HTML**: MathML, TeX delimiters, and images with TeX `alt` text.
 
 **Alternatives considered**: readability-lxml (Apache-2.0, weaker metadata); headless browser
@@ -465,8 +473,10 @@ rendering (out of scope: never execute page scripts).
    supported / not supported / unclear, with a reason. Timeouts, errors or invalid output become
    **unclear** (edge case). Results are cached per (statement, quotes, model digest, prompt
    version). **Formulas** (decision A11): a statement whose reference points to a block marked
-   `has_formula` is rated **unclear** without asking the model, with a fixed reason, and goes
-   through the normal flag, fix or accept flow. This applies the spec edge case "formulas that
+   `has_formula` is rated **unclear** without asking the model, with a fixed reason, and the flag
+   **cannot be accepted** (`acceptable = false`; accept requests get `409
+   formula_statement_not_acceptable`). The user must edit the statement so it no longer depends on
+   the formula block, re-source it to a block without a formula, or remove it. This applies the spec edge case "formulas that
    cannot be read reliably are not narrated as facts" deterministically; prompts still ask for
    spoken form.
 6. **Citations** (FR-026, decision A10): the schema has no citation field. Any reference-like
@@ -535,7 +545,8 @@ path-free messages (catalogue in [contracts/http-api.md](contracts/http-api.md#e
 
 Tests fall into three groups: **default** (no marker; fast; run after every change), **`eval`**
 (slow, CPU only; run at every phase checkpoint on any machine, with or without a GPU) and **`gpu`**
-(needs Ollama or the installed models; run at checkpoints on the benchmark machine). The default run
+(needs the benchmark machine: its GPU, Ollama or an installed model, the language model or the
+voice; run at checkpoints on the benchmark machine). The default run
 is `pytest -m "not eval and not gpu"` (set through `addopts`); markers are registered with
 `--strict-markers`, so an unregistered marker fails the run. `scripts/check.sh` runs the default
 group, and `scripts/check.sh --eval` adds the `eval` group.
@@ -545,7 +556,7 @@ group, and `scripts/check.sh --eval` adds the `eval` group.
 | Unit (domain) | pytest, Hypothesis (MPL-2.0, test-only) | every change | approvals, durations, number check, quote matching, cue building, timing planner, cache keys, queue state machine |
 | Adapter integration | pytest; local HTTP test server with an injectable resolver (simulates private IPs, redirects, robots variants); fixture PDFs generated with reportlab (BSD) | every change | extraction, fetcher/SSRF/robots, SQLite repos, FFmpeg encode (ffprobe asserts), Piper sidecar |
 | Contract | pytest against the OpenAPI schema; fake ports implement the same Protocols | every change | API and port contracts |
-| Model-dependent evaluation | pytest marker `gpu` (needs Ollama + models) | at phase checkpoints | SC-003, SC-004a, SC-018–021 benchmarks, SC-013 drift check |
+| Model-dependent evaluation | pytest marker `gpu` (needs the GPU, Ollama or an installed model) | at phase checkpoints | SC-003, SC-004a, SC-018–021 benchmarks, SC-013 drift check |
 | Slow tests without a GPU (decision A13 and its 2026-12-15 follow-ups) | pytest marker `eval` (in `backend/tests/eval/`, or in `integration/` for T240); no GPU needed | at every phase checkpoint, on any machine (`scripts/check.sh --eval`) | SC-006 PDF extraction on committed openly licensed PDFs; SC-022 no-figures check on a rendered preview and full 1920×1080 video |
 | Fast model-free evaluation (decision A9) | pytest, **no marker**, in `backend/tests/eval/` | every change | SC-013 golden-set check |
 | Frontend | Vitest + Testing Library; Playwright (Apache-2.0) end-to-end against a backend with fake model adapters | every change / checkpoints | flows, approvals, queue UI |

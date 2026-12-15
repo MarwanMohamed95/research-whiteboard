@@ -104,8 +104,8 @@ Rules: exactly one verdict per input statement; a missing or invalid verdict, a 
 
 Statements whose references point to a content block with `has_formula = true` are **not sent** to
 the model. They are rated `unclear` with the fixed reason "the source passage contains a formula
-that cannot be checked reliably" and go through the normal flag, fix or accept flow (decision A11;
-FR-025a). The writing prompts (§3, §4, §6) still ask for formulas in spoken form.
+that cannot be checked reliably". The flag cannot be accepted: the user edits the statement so it
+no longer depends on the formula block, re-sources it, or removes it (decision A11; FR-025a). The writing prompts (§3, §4, §6) still ask for formulas in spoken form.
 
 ## Prompt-injection posture
 

@@ -28,7 +28,7 @@ Project 1─* Storyboard(version) ──> Script(approved version)
                                      Storyboard 1─* Scene 1─* VisualElement
 Project 1─* Approval ──> Script|Storyboard (version + content_hash)
 Project 1─* Render ──> Storyboard(approved version)  Render *─* CacheEntry(segments)
-Job *─1 Project (null for setup and intake jobs)            Job 1─* JobUnit ──> CacheEntry
+Job *─1 Project (null for setup and system-check jobs, and for new-URL intake jobs)            Job 1─* JobUnit ──> CacheEntry
 CacheEntry ──> Blob                                   ModelInstall (global)
 ```
 
@@ -97,7 +97,7 @@ scenarios 5 and 9; SC-010).
 | id | UUID | |
 | requested_url | str | Validated before the intake is created (scheme, credentials, IP literal) |
 | state | enum | below |
-| job_id | UUID | The `intake_url` job doing the work |
+| job_id | UUID | The current `intake_url` job. Replaced when the user's choice starts a new job (see below) |
 | full_text_pdf_offer | str? | Set when the page declares a full-text PDF (FR-016) |
 | choice | enum `page` \| `pdf`? | The user's answer to the offer |
 | refetch_project_id | UUID? | Set when the intake is a user-requested re-fetch of an existing project (FR-020) |
@@ -115,6 +115,10 @@ created ──► fetching ──► checking ──► accepted ──► (dele
 
 - **Checks, in order**: URL validation, SSRF/address checks, robots.txt, access (sign-in, paywall),
   size, content type from bytes, extraction, language, meaningful article.
+- **Waiting for a choice** (FR-016): when the page declares a full-text PDF, the job sets
+  `needs_choice`, keeps the fetched page, sends the event `intake.needs_choice` and **completes**, so
+  no job waits on the user. The choice enqueues a new `intake_url` job, and `job_id` points to it.
+  The intake stays in `needs_choice` until the user chooses or deletes it.
 - **Rejected**: the intake record and every blob it fetched are deleted. The error code and message
   stay on the finished job (`Job.error_code`, `Job.error_message`), so the user still sees the
   specific error. No project is created.
@@ -156,10 +160,13 @@ Stored as one canonical JSON document per Source.
 
 `has_formula` (decision A11) is set during extraction when a block contains a formula or
 mathematical notation. Detection uses generic signals only:
-- **PDF**: math fonts, and a high density of mathematical symbols or Unicode math characters.
+- **PDF**: any text run in a math font, or mathematical characters making up at least 15 % of the
+  block's non-space characters with at least 3 of them (thresholds in research R11). These are
+  starting values; the extraction tests may recalibrate them, and research R11 records any change.
 - **HTML**: MathML, TeX delimiters, and image-only equations with TeX `alt` text.
 
-Statements citing such a block are rated `unclear` automatically (see StatementChecks).
+Statements citing such a block are rated `unclear` automatically, and the flag **cannot be accepted**
+(see StatementChecks).
 
 **ReferenceList** (decision A10): `section_id` (the section whose heading is classified as
 references, bibliography, works cited or literature cited), `entries[] {text, char_start,
@@ -220,12 +227,13 @@ section; `article_text[char_start:char_end] == text`.
 |---|---|---|
 | numbers | `{status: ok \| flagged, unmatched: [str]}` | FR-025 |
 | citations | `{status: ok \| flagged, unmatched: [str]}` | FR-026, decision A10: a citation pattern (author-year, `[n]`, DOI) in the statement that does not match an entry of `Article.references` is flagged; any citation pattern is flagged when `references` is null |
-| meaning | `{rating: supported \| not_supported \| unclear, reason, checked_hash}` | FR-025a; `checked_hash` = hash(text + quotes + model fingerprint). If any referenced block has `has_formula = true`, the rating is `unclear` with the fixed reason "the source passage contains a formula that cannot be checked reliably", and the model is not asked (decision A11) |
-| acceptance | `{accepted_at, approval_id?}`? | User's explicit acceptance of a flagged item; recorded with the approval (FR-025a) |
+| meaning | `{rating: supported \| not_supported \| unclear, reason, checked_hash, acceptable: bool}` | FR-025a; `checked_hash` = hash(text + quotes + model fingerprint). If any referenced block has `has_formula = true`, the rating is `unclear` with the fixed reason "the source passage contains a formula that cannot be checked reliably", and the model is not asked (decision A11). Such a flag has `acceptable = false`: it **cannot be accepted**. The user must edit the statement so that it no longer depends on the formula block, re-source it to a block without a formula, or remove it (spec edge case: unreliable formulas are not narrated as facts). Every other flag has `acceptable = true` |
+| acceptance | `{accepted_at, approval_id?}`? | User's explicit acceptance of a flagged item; recorded with the approval (FR-025a). Refused while `meaning.acceptable = false` (`409 formula_statement_not_acceptable`) |
 
 A statement **blocks approval** if `numbers.status = flagged`, `citations.status = flagged` or
 `meaning.rating ≠ supported`, unless `acceptance` is set; or if it is user-marked factual with no
-fact reference and not accepted.
+fact reference and not accepted. A statement with `meaning.acceptable = false` can never be
+accepted, so it blocks approval until it is edited, re-sourced or removed.
 
 ---
 
@@ -341,8 +349,8 @@ is triggered").
 | Field | Type | Rules |
 |---|---|---|
 | id | UUID | |
-| project_id | UUID? | null for model setup and for URL intake until it is accepted |
-| kind | enum | `extract`, `intake_url`, `fetch_figures`, `analyze`, `generate_script`, `regenerate_section`, `meaning_check`, `generate_storyboard`, `regenerate_scene`, `scene_still`, `generate_media`, `render_preview`, `render_final`, `model_setup` |
+| project_id | UUID? | null for model setup, system checks and URL intake jobs. An accepted intake's job records the new project; a re-fetch intake's job carries the project being re-fetched |
+| kind | enum | `extract`, `intake_url`, `fetch_figures`, `analyze`, `generate_script`, `regenerate_section`, `meaning_check`, `generate_storyboard`, `regenerate_scene`, `scene_still`, `generate_media`, `render_preview`, `render_final`, `model_setup`, `system_check` |
 | lane | enum `heavy` \| `light` | Heavy = LLM, speech, video render (FR-005a) |
 | state | enum | below |
 | queue_seq | int | Monotonic; FIFO order |

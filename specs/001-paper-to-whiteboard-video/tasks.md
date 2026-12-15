@@ -34,9 +34,10 @@ checkpoint task that runs its tests and the matching
     equal to `pytest -m "not eval and not gpu"`;
   - **`eval`**: slow evaluations that need no GPU (`@pytest.mark.eval`), run at every phase
     checkpoint on any machine, with or without a GPU;
-  - **`gpu`**: evaluation and benchmark tests that need Ollama and the installed models
-    (`@pytest.mark.gpu`), run at the checkpoint of the phase the plan assigns them to, on the
-    benchmark machine.
+  - **`gpu`**: evaluation and benchmark tests that need the benchmark machine: its GPU, Ollama or
+    an installed model (the language model or the voice; for example the SC-013 drift check needs
+    only the installed voice) (`@pytest.mark.gpu`). They run at the checkpoint of the phase the
+    plan assigns them to, on the benchmark machine.
 
   Evaluation tests live in `backend/tests/eval/`. Every checkpoint runs `scripts/check.sh --eval`
   (the default suite plus `eval`), plus the `gpu` tasks the plan assigns to that phase.
@@ -173,7 +174,7 @@ model registries (no GPU, no internet).
   - ModelInstallRepository.
 
   Refs: FR-060, Principle IV
-- [ ] T034 [P] API contract test for the system, setup, diagnostics, jobs and events endpoints against [contracts/http-api.md](contracts/http-api.md) (paths, methods, status codes, error envelope), using the generated OpenAPI schema, in `backend/tests/contract/test_api_foundational.py` — Refs: FR-005, NFR-001a, NFR-006
+- [ ] T034 [P] API contract test for the Phase 1 endpoints of [contracts/http-api.md](contracts/http-api.md) (paths, methods, status codes, error envelope): system, setup and diagnostics; `GET /api/jobs`, `POST /api/jobs/{job_id}/cancel`, `GET /api/jobs/pending-resume` and `POST /api/jobs/resume`; and the events `job.progress`, `job.state`, `queue.changed`, `artifact.changed` and `system.changed`. `GET /api/jobs/{job_id}` and the intake events arrive in Phase 6 and are tested by T315. Uses the generated OpenAPI schema, in `backend/tests/contract/test_api_foundational.py` — Refs: FR-005, NFR-001a, NFR-006
 - [ ] T035 [P] **Security boundary**: integration tests for the local-server guards, in `backend/tests/integration/test_local_server_guards.py`. Must fail before T091 is started.
   - A wrong `Host` returns 421.
   - A non-GET request without a matching `Origin` or `X-RWB-Token` returns 403.
@@ -254,9 +255,9 @@ model registries (no GPU, no internet).
 - [ ] T052 Record FastAPI, Starlette, Uvicorn, Pydantic, SQLAlchemy, Alembic, httpx/httpcore, psutil and nvidia-ml-py in `THIRD_PARTY_LICENSES.md` (confirm each and mark `verified`), then add them to `backend/pyproject.toml`. Re-confirm the dev-only openapi-typescript row (MIT, recorded 2026-12-15; decision A12) before T093 adds it to `frontend/package.json` — Refs: Principle II, FR-044
 - [ ] T053 [P] Canonical JSON and sha256 helpers in `backend/src/rwb/domain/hashing.py`; UUIDv7 generator in `backend/src/rwb/domain/ids.py` — Refs: Principle IV
 - [ ] T054 [P] `Clock`, `IdGenerator` and `CancelToken` protocols in `backend/src/rwb/ports/runtime.py` — Refs: Principle IV
-- [ ] T055 [P] Error-code catalogue from [contracts/http-api.md § Errors](contracts/http-api.md#errors): code, HTTP status, fixed path-free message, hint. In `backend/src/rwb/domain/errors.py` — Refs: FR-011, NFR-007
+- [ ] T055 [P] Error-code catalogue from [contracts/http-api.md § Errors](contracts/http-api.md#errors): code, HTTP status (or job error), fixed path-free message, hint, including the job error codes `llm_output_invalid` and `gpu_out_of_memory`. In `backend/src/rwb/domain/errors.py` — Refs: FR-011, NFR-007
 - [ ] T056 [P] `Project` entity and stage enum (`data-model.md Project.title`, `Project.target_length_s`, `Project.current_source_id` / `analysis_id` / `script_id` / `storyboard_id`, `Project.stage`, `Project.deleted_at`) in `backend/src/rwb/domain/project.py` — Refs: FR-001, FR-002, FR-027
-- [ ] T057 `Job` and `JobUnit` with kinds, lanes and the state machine (`data-model.md Job.kind`, `Job.lane`, `Job.state`, `Job.queue_seq`, `Job.inputs`, `Job.params`, `Job.progress`, `Job.error_code`, `Job.error_message` (path-free), `JobUnit.unit_key`, `JobUnit.state`) in `backend/src/rwb/domain/jobs.py` — Refs: FR-005, FR-005a, FR-061
+- [ ] T057 `Job` and `JobUnit` with kinds, lanes and the state machine (`data-model.md Job.kind`, `Job.lane`, `Job.state`, `Job.queue_seq`, `Job.project_id` (null for model setup and system-check jobs and for a new URL's intake job until it is accepted; a re-fetch intake's job carries its project), `Job.cancel_requested`, `Job.inputs`, `Job.params`, `Job.progress`, `Job.error_code`, `Job.error_message` (path-free), `JobUnit.unit_key`, `JobUnit.state`) in `backend/src/rwb/domain/jobs.py` — Refs: FR-005, FR-005a, FR-061
 - [ ] T058 Queue policy in `backend/src/rwb/domain/queue_policy.py`: claim order, queue positions, resume ordering, invalidation decisions — Refs: FR-005a, FR-061
 - [ ] T059 [P] Step-status derivation in `backend/src/rwb/domain/step_status.py` — Refs: FR-005
 - [ ] T060 [P] Cache-key function and the `Blob`/`CacheEntry` types (`data-model.md Blob.hash`, `CacheEntry.cache_key`, `CacheEntry.engine_versions`) in `backend/src/rwb/domain/caching.py` — Refs: Principle IV, FR-058
@@ -273,7 +274,7 @@ model registries (no GPU, no internet).
 - [ ] T071 [P] JSON-lines logger (context fields, daily rotation in the data directory) in `backend/src/rwb/observability/logging.py` — Refs: NFR-006
 - [ ] T072 [P] Redaction filter in `backend/src/rwb/observability/redaction.py` — Refs: NFR-006, NFR-007
 - [ ] T073 Diagnostics export (zip of redacted logs plus the system report) in `backend/src/rwb/observability/diagnostics.py` — Refs: NFR-006
-- [ ] T074 Job use cases in `backend/src/rwb/application/jobs.py`: enqueue, cancel, list with positions, pending-resume, resume/discard, invalidate on edit — Refs: FR-005, FR-005a, FR-061
+- [ ] T074 Job use cases in `backend/src/rwb/application/jobs.py`: enqueue, cancel, list with positions, pending-resume, resume/discard, invalidate on edit; cancel sets `Job.cancel_requested` (`data-model.md Job.cancel_requested`) — Refs: FR-005, FR-005a, FR-061
 - [ ] T075 Worker lane loop in `backend/src/rwb/worker/runner.py`:
   - claims heavy (one slot) and light jobs;
   - executes units and skips those already done whose cache entry exists;
@@ -309,7 +310,7 @@ model registries (no GPU, no internet).
 
   Refs: NFR-011
 - [ ] T084 System check use case in `backend/src/rwb/application/system_check.py`:
-  - runs the probe as a light job;
+  - runs the probe as a `system_check` job in the light lane (`data-model.md Job.kind`);
   - computes the unavailable steps;
   - refuses GPU-dependent jobs with `hardware_insufficient` before they start.
 
@@ -369,7 +370,7 @@ benchmark PDF and the fake model.
 - [ ] T101 [P] [US1] Fixture PDF generator (reportlab, dev-only) in `backend/tests/fixtures/pdf/make_fixtures.py`. It produces:
   - a valid multi-section paper with headers/footers, figures and tables;
   - a paper without standard section names;
-  - a paper with formulas (math fonts and symbols) and a References section with numbered and author-year entries (decisions A10, A11);
+  - a paper with formulas (math fonts and symbols), one paragraph just below and one at the research R11 symbol threshold, and a References section with numbered and author-year entries (decisions A10, A11);
   - an encrypted, a corrupt, an empty and a 101-page file;
   - a file over 50 MB, generated at test time;
   - a scanned-only (image) PDF;
@@ -390,7 +391,13 @@ benchmark PDF and the fake model.
 
   Refs: Principle II, Principle VI
 - [ ] T102 [US1] Benchmark PDF (decision A8): an openly licensed, born-digital paper of 10–12 pages, about 6,000–8,000 words, with 4–6 figures and 1–3 tables. Commit it as `backend/tests/fixtures/corpus/open/benchmark-paper.pdf` and record it in `backend/tests/fixtures/corpus/MANIFEST.toml` — Refs: SC-018, SC-001
+- [ ] T102a [US1] SC-006 test set (decision A8):
+  - 20 openly licensed, born-digital English PDFs committed under `backend/tests/fixtures/corpus/open/sc006/`, each recorded in `backend/tests/fixtures/corpus/MANIFEST.toml`;
+  - the correct answers in `backend/tests/fixtures/eval/sc006_truth.toml`, written by hand from each PDF: title, abstract text, and the presence or absence of each standard section (abstract, introduction, methodology, results, conclusion).
+
+  Refs: SC-006, FR-014, FR-015, Principle II
 - [ ] T103 [P] [US1] Recorded model replies for the fake LLM in `backend/tests/fixtures/llm/us1/`: `extract_facts`, `analyze`, `write_script`, `rewrite_section` and `check_support`, including invalid replies for the retry tests and a seeded unsupported sentence — Refs: Principle V, FR-025a
+- [ ] T103a [US1] PDF half of the SC-003, SC-004 and SC-004a test set (decisions A7, A8): at least 5 born-digital English PDFs. Openly licensed ones are committed under `backend/tests/fixtures/corpus/open/eval/`; any other is listed with `committed = false` and fetched by `corpus/download.py`. Every article is recorded in `MANIFEST.toml`. T350 completes the set with the HTML half — Refs: SC-003, SC-004, SC-004a, Principle II
 
 ### Tests for User Story 1 (write first, confirm they fail)
 
@@ -400,7 +407,7 @@ benchmark PDF and the fake model.
   - No project is created.
 
   Refs: FR-006, NFR-007, SC-010, Principle VI
-- [ ] T105 [P] [US1] **Security boundary**: integration test for the upload stream cap, in `backend/tests/integration/test_upload_api.py`. A 51 MB multipart body is aborted with `pdf_too_large` before it is fully read, and no temp file is left behind — Refs: FR-006, NFR-007
+- [ ] T105 [P] [US1] **Security boundary**: integration test for the upload stream cap, in `backend/tests/integration/test_upload_api.py`. Must fail before T168 is started. A 51 MB multipart body is aborted with `pdf_too_large` before it is fully read, and no temp file is left behind — Refs: FR-006, NFR-007
 - [ ] T106 [P] [US1] Unit tests for Article invariants (`data-model.md ContentBlock.char_start`, `ContentBlock.char_end`, `Article.article_text`, `SourceLocation`), in `backend/tests/unit/test_article_model.py`:
   - offsets are contiguous and non-overlapping, and `article_text[start:end] == text`;
   - each block belongs to exactly one section;
@@ -444,7 +451,7 @@ benchmark PDF and the fake model.
   Refs: FR-025, FR-025a, FR-026, FR-029, FR-031
 - [ ] T112a [P] [US1] Unit tests for the formula rule (`data-model.md ContentBlock.has_formula`, `StatementChecks.meaning`; decision A11), in `backend/tests/unit/test_formula_rule.py`:
   - a statement whose reference points to a block with `has_formula = true` is rated `unclear` with the fixed reason, and the model is not called;
-  - it blocks approval until it is edited, relinked, removed or accepted;
+  - it cannot be accepted (`meaning.acceptable = false`): it blocks approval until it is edited so that it no longer depends on the formula block, re-sourced to a block without a formula, or removed;
   - the same applies to analysis items, script sentences and scene narration.
 
   Refs: FR-025a
@@ -488,7 +495,7 @@ benchmark PDF and the fake model.
   - metadata: title, authors, date and page count, each with a found/missing flag;
   - headings and their order, and page numbers;
   - repeated headers and footers are removed;
-  - the reference section is detected, and blocks with formulas are marked (decisions A10, A11);
+  - the reference section is detected, and blocks with formulas are marked by the research R11 thresholds, including the paragraphs just below and at the threshold (decisions A10, A11);
   - figures and tables are extracted, and failures are listed;
   - scanned PDF → `no_extractable_text`; non-English → `not_english`;
   - the child process has time and memory limits.
@@ -516,6 +523,12 @@ benchmark PDF and the fake model.
   - queued dependents are cancelled without confirmation and listed in `cancelled_jobs[]`.
 
   Refs: FR-003, FR-005a
+- [ ] T123b [P] [US1] Integration test for formula-sourced script statements (decision A11), in `backend/tests/integration/test_formula_statement_flow.py`:
+  - accepting a script sentence whose reference points to a `has_formula` block returns `409 formula_statement_not_acceptable`; no acceptance is recorded and approval stays blocked;
+  - each of these clears the flag: editing the sentence so that it no longer depends on the formula block, re-sourcing it (`relink_sentence`) to a block without a formula, and removing it;
+  - after that the script can be approved.
+
+  Refs: FR-025a, FR-029, FR-031
 - [ ] T124 [P] [US1] Integration test for the project lifecycle (`data-model.md Project.deleted_at`), in `backend/tests/integration/test_projects.py`:
   - create, list, and open in ≤ 1 s;
   - delete cancels the project's jobs and garbage-collects unreferenced blobs;
@@ -528,9 +541,10 @@ benchmark PDF and the fake model.
   - endpoints: projects, article, references, analysis, script;
   - ETag/If-Match, with `409 version_conflict` on a stale version;
   - `approval_blocked` with `blockers[]` (including the `unsupported_citation` kind; decision A10), `duration_exceeded` with `over_by_s`, and `approval_required`;
-  - script `PATCH`: `409 running_job_conflict` with `job {id, kind, project_id}`, the `confirm=true` repeat, and `cancelled_jobs[]` (decision A4).
+  - script `PATCH`: `409 running_job_conflict` with `job {id, kind, project_id}`, the `confirm=true` repeat, and `cancelled_jobs[]` (decision A4);
+  - accepting a formula-sourced statement returns `409 formula_statement_not_acceptable`; blockers carry `acceptable` (decision A11).
 
-  Refs: FR-003, FR-005a, FR-026, FR-030, FR-062
+  Refs: FR-003, FR-005a, FR-025a, FR-026, FR-030, FR-062
 - [ ] T128 [P] [US1] Vitest test for the article view, in `frontend/tests/article.test.tsx`:
   - metadata with found/missing flags and the page count;
   - the standard sections found and missing;
@@ -541,38 +555,39 @@ benchmark PDF and the fake model.
   - estimated length per section and in total;
   - user-written marker and unsourced label;
   - regenerate-section dialog with an optional instruction;
-  - flags with reasons (including unsupported citations and formula sources), and accept;
+  - flags with reasons and an accept option, including unsupported citations;
+  - a formula-source flag has no accept option and explains that the statement must be edited so it no longer depends on the formula, re-sourced to a block without a formula, or removed (decision A11);
   - the "over by N s" message when approval is blocked;
   - an edit after approval shows the script as not approved again;
   - a `409 running_job_conflict` opens the confirm-cancel dialog naming the job; confirming repeats the edit with `confirm=true`.
 
   Refs: FR-030, FR-031, FR-032, FR-025a, FR-026, FR-004, FR-005a
 - [ ] T130 [P] [US1] Vitest test for the traceability panel, in `frontend/tests/traceability.test.tsx`: the quoted passage is shown with its PDF page — Refs: FR-062
-- [ ] T131 [P] [US1] Playwright test with the fake LLM, in `frontend/e2e/us1-script.spec.ts`: upload the fixture PDF → metadata → analysis → script → open a reference → edit → regenerate a section → approve → export; storyboard generation is refused before approval — Refs: FR-002, FR-003, FR-033, FR-063
+- [ ] T131 [P] [US1] Playwright test with the fake LLM, in `frontend/e2e/us1-script.spec.ts`: upload the fixture PDF → metadata → analysis → script → open a reference → edit → regenerate a section → approve → export — Refs: FR-002, FR-003, FR-033, FR-063
 
 ### Implementation for User Story 1
 
 - [ ] T132 [US1] Record pypdf, pdfplumber, pdfminer.six, pypdfium2, lingua-language-detector, pysbd, python-multipart and reportlab (dev-only) in `THIRD_PARTY_LICENSES.md`, then add them to `backend/pyproject.toml` — Refs: Principle II, FR-044
-- [ ] T133 [P] [US1] `Article`, `Section`, `ContentBlock`, the `SourceLocation` union, `Figure`, `Table`, `ArticleMetadata` and `ReferenceList` (`data-model.md Article.metadata`, `Article.language`, `Article.article_text`, `Article.sections`, `Article.blocks`, `Article.standard_sections`, `Article.references`, `Article.meaningful_check`, `ContentBlock.kind`, `ContentBlock.has_formula`, `Section.heading`, `SourceLocation`, `Figure.image_blob_hash`, `Table.cells`) in `backend/src/rwb/domain/article.py` — Refs: FR-018, FR-019, FR-025a, FR-026
+- [ ] T133 [P] [US1] `Article`, `Section`, `ContentBlock`, the `SourceLocation` union, `Figure`, `Table`, `ArticleMetadata` and `ReferenceList` (`data-model.md Article.metadata`, `Article.language`, `Article.article_text`, `Article.sections`, `Article.blocks`, `Article.standard_sections`, `Article.references`, `Article.meaningful_check`, `Article.extraction_warnings`, `ContentBlock.kind`, `ContentBlock.has_formula`, `Section.heading`, `SourceLocation`, `Figure.image_blob_hash`, `Table.cells`) in `backend/src/rwb/domain/article.py` — Refs: FR-018, FR-019, FR-025a, FR-026
 - [ ] T134 [P] [US1] `Source` (`data-model.md Source.version`, `Source.origin`, `Source.format`, `Source.original_blob_hash`, `Source.robots_outcome`, `Source.content_hash`) in `backend/src/rwb/domain/source.py` — Refs: FR-018, FR-020
 - [ ] T135 [P] [US1] Rules for meaningful articles, standard sections and the reference section (decision A10) in `backend/src/rwb/domain/article_checks.py` — Refs: FR-015, FR-017, FR-026
 - [ ] T136 [P] [US1] Quote matcher in `backend/src/rwb/domain/quote_match.py` — Refs: FR-024
 - [ ] T137 [P] [US1] Number check in `backend/src/rwb/domain/number_check.py` — Refs: FR-025
 - [ ] T138 [P] [US1] Citation check against `Article.references`, producing `unsupported_citation` (decision A10), in `backend/src/rwb/domain/citation_check.py` — Refs: FR-026
 - [ ] T139 [P] [US1] Domain types for references and checks:
-  - `Fact` and `SourceReference` (`data-model.md Fact.id`, `Fact.category`, `Fact.statement`, `Fact.reference`, `SourceReference.block_id`, `SourceReference.quote`, `SourceReference.location`, `SourceReference.verified`) in `backend/src/rwb/domain/facts.py`;
-  - `StatementChecks` (`data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.meaning`, `StatementChecks.acceptance`), the blocking rule and the formula rule (decision A11) in `backend/src/rwb/domain/statement_checks.py`.
+  - `Fact` and `SourceReference` (`data-model.md Fact.id`, `Fact.category`, `Fact.statement`, `Fact.reference`, `SourceReference.block_id`, `SourceReference.quote`, `SourceReference.char_start`, `SourceReference.char_end`, `SourceReference.location`, `SourceReference.verified`) in `backend/src/rwb/domain/facts.py`;
+  - `StatementChecks` (`data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.meaning`, `StatementChecks.acceptance`), the blocking rule and the formula rule, which sets `meaning.acceptable = false` so the flag cannot be accepted (decision A11) in `backend/src/rwb/domain/statement_checks.py`.
 
   Refs: FR-024, FR-025, FR-025a, FR-026
-- [ ] T140 [P] [US1] `Analysis`, `AnalysisItem` and `NotStated` (`data-model.md Analysis.facts`, `Analysis.model_fingerprint`, `AnalysisItem.fact_ids`) in `backend/src/rwb/domain/analysis.py` — Refs: FR-023
+- [ ] T140 [P] [US1] `Analysis`, `AnalysisItem` and `NotStated` (`data-model.md Analysis.facts`, `Analysis.problem`, `Analysis.method`, `Analysis.contributions`, `Analysis.key_findings`, `Analysis.limitations`, `Analysis.model_fingerprint`, `AnalysisItem.fact_ids`) in `backend/src/rwb/domain/analysis.py` — Refs: FR-023
 - [ ] T141 [US1] `Script`, `ScriptSection` and `Sentence`, with the edit operations and the section splice (`data-model.md Script.version`, `Script.parent_version`, `Script.target_length_s`, `Script.sections`, `Script.content_hash`, `Script.status`, `ScriptSection.id`, `Sentence.kind`, `Sentence.fact_ids`, `Sentence.origin`), in `backend/src/rwb/domain/script.py` — Refs: FR-028, FR-029, FR-031, FR-032
-- [ ] T142 [P] [US1] Durations in `backend/src/rwb/domain/durations.py`:
+- [ ] T142 [P] [US1] Durations (`data-model.md Script.estimated_duration_s`) in `backend/src/rwb/domain/durations.py`:
   - words-per-minute estimates;
   - overhead = attribution card + pauses (Interpretation 5);
   - the approval duration rule and `over_by_s`.
 
   Refs: FR-027, FR-030, FR-057
-- [ ] T143 [US1] Approvals in `backend/src/rwb/domain/approvals.py`: the `Approval` record, the validity rule, the gate functions `require_approved_script()` / `require_approved_storyboard()`, and the revocation cascade (`data-model.md Approval.artifact_kind`, `Approval.content_hash`, `Approval.approved_at`, `Approval.accepted_flags`, `Approval.revoked_at`, `Approval.revoked_reason`) — Refs: FR-003, FR-004, FR-033
+- [ ] T143 [US1] Approvals in `backend/src/rwb/domain/approvals.py`: the `Approval` record, the validity rule, the gate functions `require_approved_script()` / `require_approved_storyboard()`, and the revocation cascade (`data-model.md Approval.artifact_kind`, `Approval.artifact_id`, `Approval.artifact_version`, `Approval.content_hash`, `Approval.approved_at`, `Approval.accepted_flags`, `Approval.revoked_at`, `Approval.revoked_reason`) — Refs: FR-003, FR-004, FR-033
 - [ ] T144 [US1] Extend `backend/src/rwb/domain/project.py` with the stage transitions up to `script_approved` and the return to draft on edit — Refs: FR-002, FR-004
 - [ ] T145 [P] [US1] Script export (text, references with page and quote, attribution) in `backend/src/rwb/domain/script_export.py` — Refs: FR-063, FR-064, FR-065
 - [ ] T146 [P] [US1] `LanguageModelPort` with `LlmRequest`, `LlmResult` and the errors (`LlmUnavailable`, `LlmOutputInvalid`, `LlmCancelled`, `LlmOutOfMemory`) in `backend/src/rwb/ports/llm.py` — Refs: Principle IV
@@ -588,11 +603,11 @@ benchmark PDF and the fake model.
   - removal of repeated headers and footers;
   - page numbers;
   - the canonical `article_text` with offsets;
-  - `has_formula` on blocks with math fonts or a high density of mathematical symbols (`data-model.md ContentBlock.has_formula`; decision A11).
+  - `has_formula` on blocks with a run in a math font, or with mathematical characters at or above the research R11 threshold (`data-model.md ContentBlock.has_formula`; decision A11). The thresholds are starting values: if T120 shows misclassified fixtures, recalibrate them and record the new values in research R11.
 
   Refs: FR-012, FR-019, FR-025a
 - [ ] T151 [US1] Heading detection (font statistics, numbering), section building, and the reference list (`data-model.md Article.references`; decision A10) in `backend/src/rwb/adapters/extract_pdf/headings.py` — Refs: FR-012, FR-015, FR-026
-- [ ] T152 [P] [US1] Figure and table extraction in `backend/src/rwb/adapters/extract_pdf/figures.py`: pypdfium2 crops, captions found by proximity, failures recorded — Refs: FR-021
+- [ ] T152 [P] [US1] Figure and table extraction (`data-model.md Figure.extracted`, `Table.extracted`, `Article.extraction_warnings`) in `backend/src/rwb/adapters/extract_pdf/figures.py`: pypdfium2 crops, captions found by proximity, failures recorded — Refs: FR-021
 - [ ] T153 [US1] `ExtractorPort` adapter in `backend/src/rwb/adapters/extract_pdf/extractor.py`: runs extraction in a child process with time and memory limits; scanned PDFs → `no_extractable_text`; language gate — Refs: FR-012, FR-022, Principle VI
 - [ ] T154 [US1] Ollama structured-generation adapter in `backend/src/rwb/adapters/llm_ollama/adapter.py`:
   - `format` schema, `think: false`;
@@ -623,7 +638,7 @@ benchmark PDF and the fake model.
 - [ ] T163 [US1] Script generation and section regeneration in `backend/src/rwb/application/script_generation.py`; the word budget comes from the target length and words-per-minute, minus overhead — Refs: FR-028, FR-029, FR-032
 - [ ] T164 [US1] Statement checking in `backend/src/rwb/application/statement_checking.py`:
   - number checks, and citation checks against `Article.references` (decision A10);
-  - statements citing a `has_formula` block are rated `unclear` without calling the model (decision A11);
+  - statements citing a `has_formula` block are rated `unclear` without calling the model, with `meaning.acceptable = false` (decision A11);
   - meaning check for the rest in batches of ≤ 5 at temperature 0;
   - errors give `unclear`;
   - results cached per statement, quotes, model and prompt.
@@ -631,7 +646,7 @@ benchmark PDF and the fake model.
   Refs: FR-025, FR-025a, FR-026
 - [ ] T165 [US1] Script review in `backend/src/rwb/application/script_review.py`:
   - edit operations, which revoke approval and invalidate dependent jobs;
-  - accept a flag;
+  - accept a flag, refusing statements sourced from a formula block with `formula_statement_not_acceptable` (decision A11);
   - approve, recording the time, version and accepted flags.
 
   Refs: FR-004, FR-005a, FR-031, FR-033, FR-025a
@@ -660,7 +675,7 @@ benchmark PDF and the fake model.
   - ETag/If-Match;
   - `PATCH` with `?confirm=true`, `409 running_job_conflict` naming the job, and `cancelled_jobs[]` (decision A4);
   - blockers;
-  - accept a flag and retry checks;
+  - accept a flag (with `409 formula_statement_not_acceptable` for formula-sourced statements) and retry checks;
   - approve and export.
 
   Refs: FR-030, FR-033, FR-063, FR-025a, FR-005a
@@ -680,21 +695,21 @@ benchmark PDF and the fake model.
   - on `409 running_job_conflict`, uses `ConfirmCancelDialog` (T173a).
 
   Refs: FR-027, FR-030, FR-031, FR-032, FR-033, FR-063, FR-005a
-- [ ] T175 [P] [US1] Traceability and flag components in `frontend/src/components/SourceReference.tsx` and `frontend/src/components/StatementFlags.tsx` — Refs: FR-062, FR-025a
+- [ ] T175 [P] [US1] Traceability and flag components in `frontend/src/components/SourceReference.tsx` and `frontend/src/components/StatementFlags.tsx`. `StatementFlags` hides the accept option for blockers with `acceptable: false` and shows why (decision A11) — Refs: FR-062, FR-025a
 - [ ] T176 [P] [US1] Step status bar (not started, queued with position, running with progress, completed, failed, needs re-approval) in `frontend/src/components/StepStatusBar.tsx` — Refs: FR-005, FR-002
 
 ### Checkpoint for User Story 1
 
-- [ ] T177 [P] [US1] `gpu` evaluation on the PDF half of the test set, in `backend/tests/eval/test_sc003_sc004a_pdf.py`: 100 % of references point to an existing quote at the stated location; 0 unmatched numbers; every approved statement is either rated supported or has a recorded acceptance ([Resolved issue A7](#resolved-issues)) — Refs: SC-003, SC-004a
+- [ ] T177 [P] [US1] `gpu` evaluation on the PDF half of the test set (T103a), in `backend/tests/eval/test_sc003_sc004a_pdf.py`: 100 % of references point to an existing quote at the stated location; 0 unmatched numbers; every approved statement is either rated supported or has a recorded acceptance ([Resolved issue A7](#resolved-issues)) — Refs: SC-003, SC-004a
 - [ ] T178 [P] [US1] `gpu` evaluation in `backend/tests/eval/test_sc004a_seeded.py`, with fixtures in `backend/tests/fixtures/eval/seeded_unsupported.json`: on ≥ 20 seeded unsupported statements, ≥ 80 % are rated `not_supported` or `unclear` — Refs: SC-004a
-- [ ] T179 [P] [US1] `eval` evaluation on 20 born-digital PDFs (slow, no GPU; decision A13 and its 2026-12-15 follow-up), run at checkpoints and not in the default suite, in `backend/tests/eval/test_sc006_pdf_extraction.py`. All 20 PDFs are openly licensed and committed under `backend/tests/fixtures/corpus/open/` with manifest entries (decision A8). Title and abstract must be correct for ≥ 90 %, and section presence or absence for ≥ 80 % — Refs: SC-006
+- [ ] T179 [P] [US1] `eval` evaluation on 20 born-digital PDFs (slow, no GPU; decision A13 and its 2026-12-15 follow-up), run at checkpoints and not in the default suite, in `backend/tests/eval/test_sc006_pdf_extraction.py`. It uses the 20 PDFs and the correct answers from T102a. Title and abstract must be correct for ≥ 90 %, and section presence or absence for ≥ 80 % — Refs: SC-006
 - [ ] T180 [P] [US1] `gpu` benchmark `sc018_script` in `backend/tests/eval/test_sc018_script.py`: benchmark PDF from upload to a script ready for review in ≤ 10 min, with the timings recorded — Refs: SC-018
-- [ ] T181 [US1] Write the SC-004 reviewer protocol and results sheet in `backend/tests/eval/sc004_review.md`, and run it on the PDF half with a subject-matter reviewer ([Open issue A16](#open-issues)) — Refs: SC-004
+- [ ] T181 [US1] Write the SC-004 reviewer protocol and results sheet in `backend/tests/eval/sc004_review.md`, and run it on the PDF half (T103a) with a subject-matter reviewer. If no reviewer is available yet ([Open issue A16](#open-issues)), the protocol is still written and the checkpoint report lists SC-004 as pending — Refs: SC-004
 - [ ] T182 [US1] Run the checkpoint and report the results; stop for owner approval before any merge:
   - `scripts/check.sh --eval` (which runs T179) and `npm --prefix frontend run e2e`;
   - quickstart "User Story 1";
   - Foundational check 4 again, now including upload under a simulated low-hardware probe;
-  - T177–T181.
+  - T177–T181 (SC-004 may be reported as pending; see T181).
 
   Refs: FR-001, FR-002, FR-003, FR-004, FR-006, FR-033, NFR-011, SC-006, SC-018
 
@@ -802,23 +817,29 @@ an approved fixture script.
   - `confirm=true` cancels the job and applies the edit.
 
   Refs: FR-003, FR-005a
+- [ ] T196c [P] [US2] Integration test for formula-sourced scene narration (decision A11), in `backend/tests/integration/test_formula_narration_flow.py`:
+  - accepting it returns `409 formula_statement_not_acceptable`, and storyboard approval stays blocked;
+  - editing the narration so that it no longer depends on the formula block, re-sourcing it to a block without a formula, or removing it clears the flag.
+
+  Refs: FR-025a, FR-040, FR-041
 - [ ] T197 [P] [US2] API contract tests for the storyboard endpoints, in `backend/tests/contract/test_api_us2.py`:
   - ETag/If-Match;
   - blockers, including `narration_mismatch` and `unassigned_sentence`;
   - the `relink_script` operation;
   - `409 running_job_conflict` and `confirm=true`;
-  - `still.png`.
+  - `still.png`;
+  - accepting formula-sourced scene narration returns `409 formula_statement_not_acceptable` (decision A11).
 
-  Refs: FR-039, FR-040, FR-041, FR-005a
+  Refs: FR-025a, FR-039, FR-040, FR-041, FR-005a
 - [ ] T198 [P] [US2] Vitest test for the storyboard editor, in `frontend/tests/storyboard.test.tsx`:
   - each scene shows narration, elements, drawing order, animation, transition and duration;
   - reorder, add, remove;
   - the total updates immediately;
-  - blockers are shown;
+  - blockers are shown; a formula-source flag on scene narration has no accept option and explains why (decision A11);
   - regenerate dialog (target plus instruction);
   - still preview.
 
-  Refs: FR-034, FR-039, FR-040, FR-040a, FR-041
+  Refs: FR-025a, FR-034, FR-039, FR-040, FR-040a, FR-041
 - [ ] T198a [P] [US2] Vitest test, in `frontend/tests/storyboard-relink.test.tsx`:
   - when the storyboard's script is no longer the approved version, the dialog offers **Regenerate storyboard** or **Keep and adjust**;
   - after relinking, the mismatched scenes are flagged;
@@ -826,10 +847,10 @@ an approved fixture script.
 
   Refs: FR-004, FR-041, FR-005a
 - [ ] T199 [P] [US2] Playwright test, in `frontend/e2e/us2-storyboard.spec.ts`:
-  - generate the storyboard;
+  - with the script not yet approved, storyboard generation is refused (`approval_required`);
+  - after approval, generate the storyboard;
   - reorder two scenes, delete one, add one, edit a diagram label;
-  - preview a scene and approve;
-  - rendering is refused before approval.
+  - preview a scene and approve.
 
   Refs: FR-003, FR-040, FR-041
 
@@ -838,7 +859,7 @@ an approved fixture script.
 - [ ] T200 [US2] Record skia-python (confirm the wrapper license), svgelements, defusedxml, Pillow, Tabler Icons (MIT) and Kalam (OFL-1.1) in `THIRD_PARTY_LICENSES.md`, then add the libraries to `backend/pyproject.toml` — Refs: Principle II, FR-044
 - [ ] T201 [P] [US2] `VisualElementSpec` tagged union and its validation in `backend/src/rwb/domain/visual_spec.py` — Refs: FR-036, FR-037, FR-038, FR-021a, FR-042
 - [ ] T202 [P] [US2] `SceneDrawing`, `Stroke`, `TextRun`, `Hatch` and `CanvasSpec` in `backend/src/rwb/domain/drawing.py` — Refs: FR-037, FR-045
-- [ ] T203 [US2] `Storyboard`, `Scene` and `AnimationInstruction` in `backend/src/rwb/domain/storyboard.py`, with the edit operations, the `relink_script` operation and its `narration_mismatch` / `unassigned_sentence` blockers (decision A3), the partition rule and the approval rules (`data-model.md Storyboard.script_id`, `Storyboard.scenes`, `Storyboard.content_hash`, `Storyboard.status`, `Scene.order`, `Scene.narration`, `Scene.visual_elements`, `Scene.drawing_order`, `Scene.animation`, `Scene.transition_out`, `Scene.estimated_duration_s`, `Scene.revision`) — Refs: FR-004, FR-034, FR-035, FR-040, FR-040a, FR-041, FR-048
+- [ ] T203 [US2] `Storyboard`, `Scene` and `AnimationInstruction` in `backend/src/rwb/domain/storyboard.py`, with the edit operations, the `relink_script` operation and its `narration_mismatch` / `unassigned_sentence` blockers (decision A3), the partition rule and the approval rules (`data-model.md Storyboard.script_id`, `Storyboard.scenes`, `Storyboard.estimated_duration_s`, `Storyboard.content_hash`, `Storyboard.status`, `Scene.order`, `Scene.narration`, `Scene.visual_elements`, `Scene.drawing_order`, `Scene.animation`, `Scene.transition_out`, `Scene.estimated_duration_s`, `Scene.revision`) — Refs: FR-004, FR-034, FR-035, FR-040, FR-040a, FR-041, FR-048
 - [ ] T204 [US2] Extend `backend/src/rwb/domain/approvals.py` and `backend/src/rwb/domain/project.py`: storyboard approval, the `script_changed` cascade, and stages up to `storyboard_approved` — Refs: FR-002, FR-004
 - [ ] T205 [P] [US2] `RenderEnginePort` (`plan_scene`, `render_still`, `engine_fingerprint`) in `backend/src/rwb/ports/render.py` — Refs: Principle IV
 - [ ] T206 [P] [US2] Allowlist SVG sanitizer using defusedxml in `backend/src/rwb/adapters/render_skia/svg_sanitize.py` — Refs: FR-043, Principle VI
@@ -856,7 +877,7 @@ an approved fixture script.
 - [ ] T218 [US2] Storyboard review in `backend/src/rwb/application/storyboard_review.py`:
   - edit operations, including `relink_script` (requires a valid approval of the target script version; decision A3);
   - scene regeneration, with checks on the narration;
-  - accept a flag; approve;
+  - accept a flag, refusing formula-sourced narration with `formula_statement_not_acceptable` (decision A11); approve;
   - invalidation of dependent jobs through the running-job conflict of T165a (decision A4).
 
   Refs: FR-003, FR-040, FR-040a, FR-041, FR-005a, FR-025a
@@ -866,7 +887,7 @@ an approved fixture script.
   - generate, get;
   - `PATCH` with `relink_script`, `?confirm=true` and `409 running_job_conflict`;
   - regenerate scene, `still.png`;
-  - accept a flag, approve.
+  - accept a flag (with `409 formula_statement_not_acceptable` for formula-sourced narration), approve.
 
   Refs: FR-039, FR-040, FR-040a, FR-041, FR-005a
 - [ ] T222 [US2] Storyboard screen in `frontend/src/app/project/storyboard/page.tsx`: scene list, live total, blockers, approve; on `409 running_job_conflict`, uses `ConfirmCancelDialog` (T173a) — Refs: FR-034, FR-040, FR-041, FR-005a
@@ -1003,7 +1024,7 @@ approved 6-scene fixture storyboard. Until Polish the video uses the placeholder
   - messages for `density_warning` and `duration_exceeded`.
 
   Refs: FR-051, FR-057, FR-059
-- [ ] T243 [P] [US3] Playwright test with fakes, in `frontend/e2e/us3-video.spec.ts`: generate audio, play one scene, render the preview, export the final video, then download the MP4 and SRT — Refs: FR-051, FR-053, FR-055, FR-056
+- [ ] T243 [P] [US3] Playwright test with fakes, in `frontend/e2e/us3-video.spec.ts`: with the storyboard not yet approved, **Generate audio** and **Render preview** are refused (`approval_required`); after approval, generate audio, play one scene, render the preview, export the final video, then download the MP4 and SRT — Refs: FR-003, FR-051, FR-053, FR-055, FR-056
 
 ### Implementation for User Story 3
 
@@ -1143,7 +1164,7 @@ approved 6-scene fixture storyboard. Until Polish the video uses the placeholder
   Refs: FR-059, NFR-004
 - [ ] T283 [P] [US4] Integration test for GPU out-of-memory, in `backend/tests/integration/test_gpu_oom.py`:
   - the fake LLM raises `LlmOutOfMemory`;
-  - the step fails cleanly with a clear message;
+  - the step fails cleanly with the job error `gpu_out_of_memory` and its message;
   - completed units are kept;
   - a retry succeeds.
 
@@ -1226,6 +1247,7 @@ continue exactly as for an upload.
   - HTML body; unparseable; > 500 KiB.
 
   Refs: FR-010, SC-009
+- [ ] T301a [P] [US5] Benchmark HTML article (decision A8): an openly licensed public English article of about 3,000–5,000 words with 2–4 figures (spec Benchmark Conditions). Commit the page and its figure images under `backend/tests/fixtures/corpus/open/benchmark-article/`, record it in `MANIFEST.toml`, and serve it from the T299 test server — Refs: SC-002, SC-018, Principle II
 
 ### Tests for User Story 5 (write first, confirm they fail; security boundary)
 
@@ -1250,7 +1272,7 @@ continue exactly as for an upload.
   - No cookies, auth headers or referrer are sent; the User-Agent is honest; proxy environment variables are ignored.
 
   Refs: FR-008, FR-009, FR-010, NFR-007, SC-010
-- [ ] T305 [P] [US5] **Security boundary**: robots matrix tests (outcome table in research R10; `data-model.md Source.robots_outcome`, `Source.robots_checked_at`), in `backend/tests/integration/test_robots.py`:
+- [ ] T305 [P] [US5] **Security boundary**: robots matrix tests (outcome table in research R10; `data-model.md Source.robots_outcome`, `Source.robots_checked_at`), in `backend/tests/integration/test_robots.py`. Must fail before T323 is started.
   - disallowed or unreadable → zero page requests;
   - absent → only the page and its direct images, one at a time;
   - `Crawl-delay` is honoured, capped at 10 s;
@@ -1259,12 +1281,13 @@ continue exactly as for an upload.
   Refs: FR-010, FR-065, SC-009
 - [ ] T305a [P] [US5] Unit tests for the intake lifecycle (`data-model.md Intake.state`, `Intake.full_text_pdf_offer`, `Intake.choice`, `Intake.refetch_project_id`; decision A1), in `backend/tests/unit/test_intake.py`:
   - `created → fetching → checking → accepted`, with `needs_choice` when a full-text PDF is declared;
+  - reaching `needs_choice` completes the current `intake_url` job; the user's choice starts a new one and `Intake.job_id` points to it;
   - every failing check leads to `rejected`;
   - an accepted or rejected intake is terminal;
   - a re-fetch intake targets an existing project.
 
   Refs: FR-007, FR-016, FR-020, SC-010
-- [ ] T306 [P] [US5] Politeness tests using the request log, in `backend/tests/integration/test_politeness.py`: at most one request at a time per site; only the page, its robots.txt and its figure images are requested — Refs: NFR-009, SC-009
+- [ ] T306 [P] [US5] **Security boundary**: politeness tests using the request log, in `backend/tests/integration/test_politeness.py`. Must fail before T324 is started: at most one request at a time per site; only the page, its robots.txt and its figure images are requested — Refs: NFR-009, SC-009
 - [ ] T307 [P] [US5] Access-check tests, in `backend/tests/integration/test_access_checks.py`:
   - 401/402/403, `isAccessibleForFree:false`, a password field, or a teaser with a sign-in/subscribe prompt → `not_publicly_accessible`;
   - no retry by any other route;
@@ -1285,16 +1308,17 @@ continue exactly as for an upload.
 - [ ] T309 [P] [US5] Unit test that the extraction code is source-independent, in `backend/tests/unit/test_source_independence.py`: no domain names or site rules in `adapters/extract_html/`, `adapters/fetch_http/` or `application/` — Refs: FR-007, NFR-008
 - [ ] T310 [P] [US5] Tests for the full-text PDF offer (`data-model.md Source.full_text_pdf_offer`, `Intake.full_text_pdf_offer`, `Intake.choice`), in `backend/tests/integration/test_full_text_offer.py`:
   - detected from `citation_pdf_url` or a clearly labelled link, the same way on every site;
-  - the intake pauses in `needs_choice`, and `POST /api/intakes/{id}/choice` continues it (decision A1);
+  - the intake pauses in `needs_choice`: its `intake_url` job completes and the event `intake.needs_choice` is sent; `POST /api/intakes/{id}/choice` enqueues a new `intake_url` job and updates `Intake.job_id`; a choice for an intake that is not waiting returns `409 intake_not_awaiting_choice` (decision A1);
   - choosing the PDF fetches it through the same fetcher and runs every check on it; choosing the page continues the page's checks.
 
   Refs: FR-016
 - [ ] T311 [P] [US5] Figure-fetching tests, in `backend/tests/integration/test_fetch_figures.py`:
   - at most 30 images of at most 10 MB each, under the same rules as the page;
   - failures are reported as "not extracted";
-  - `Crawl-delay` is honoured.
+  - `Crawl-delay` is honoured;
+  - a `fetch_figures` job interrupted by a restart is listed first and, when resumed, skips the images already fetched.
 
-  Refs: FR-021, NFR-009
+  Refs: FR-021, NFR-009, FR-061, SC-016
 - [ ] T312 [P] [US5] URL intake integration tests (decision A1), in `backend/tests/integration/test_intake_url.py`:
   - while its checks run, the intake does not appear in `GET /api/projects`;
   - a PDF URL ends with a project that behaves exactly like an upload, with page references; an HTML URL gives the same metadata view; the Project, Source and Article are created in one transaction;
@@ -1312,8 +1336,8 @@ continue exactly as for an upload.
 - [ ] T314 [P] [US5] Fetcher port contract suite for the fake and real fetchers, in `backend/tests/contract/test_fetcher_port.py` — Refs: Principle IV
 - [ ] T314a [P] [US5] `IntakeRepository` contract tests for the fake and SQLite adapters (create, get, update state, delete), in `backend/tests/contract/test_intake_repo.py` — Refs: Principle IV, SC-010
 - [ ] T315 [P] [US5] API contract tests, in `backend/tests/contract/test_api_us5.py` (decision A1):
-  - `POST /api/intakes`, `GET` and `DELETE /api/intakes/{id}`, `POST /api/intakes/{id}/choice`;
-  - `GET /api/jobs/{job_id}`, and the `intake.accepted` / `intake.rejected` events;
+  - `POST /api/intakes`, `GET` and `DELETE /api/intakes/{id}`, `POST /api/intakes/{id}/choice` with `409 intake_not_awaiting_choice`;
+  - `GET /api/jobs/{job_id}`, and the `intake.needs_choice`, `intake.accepted` and `intake.rejected` events;
   - `source/refetch` returning `202 {intake, job}`;
   - an HTML `SourceRefView` with `url` and `section_heading`.
 
@@ -1362,11 +1386,11 @@ continue exactly as for an upload.
 - [ ] T327 [US5] HTML extraction in `backend/src/rwb/adapters/extract_html/extract.py`: trafilatura XML from the HTML string becomes sections, blocks, figures and tables, each with an `HtmlLocation`. The reference section becomes `Article.references`, and MathML/TeX blocks get `has_formula` (decisions A10, A11). No network access and no script execution — Refs: FR-013, FR-018, FR-019, FR-025a, FR-026
 - [ ] T328 [P] [US5] Page signals in `backend/src/rwb/adapters/extract_html/signals.py`: paywall or sign-in, script-only, multipage, full-text PDF offer — Refs: FR-009, FR-016, FR-022
 - [ ] T329 [P] [US5] Fake fetcher in `backend/src/rwb/adapters/fakes/fetcher.py` — Refs: Principle V
-- [ ] T330 [US5] Extend `backend/src/rwb/domain/source.py` with URL sources (`data-model.md Source.requested_url`, `Source.final_url`, `Source.robots_outcome`, `Source.access_check`, `Source.full_text_pdf_offer`, `Source.multipage_warning`); add `source_refetched` revocation to `backend/src/rwb/domain/approvals.py` — Refs: FR-010, FR-020
+- [ ] T330 [US5] Extend `backend/src/rwb/domain/source.py` with URL sources (`data-model.md Source.requested_url`, `Source.final_url`, `Source.retrieved_at`, `Source.robots_checked_at`, `Source.robots_outcome`, `Source.access_check`, `Source.full_text_pdf_offer`, `Source.multipage_warning`); add `source_refetched` revocation to `backend/src/rwb/domain/approvals.py` — Refs: FR-010, FR-020
 - [ ] T331 [US5] URL intake use case in `backend/src/rwb/application/intake.py` (decision A1):
   - creates the intake after synchronous URL validation;
   - fetch → route by detected format (PDF to `extract_pdf`, HTML to `extract_html`) → language and meaningful-article checks;
-  - pauses in `needs_choice` when a full-text PDF is declared, and continues with the user's choice;
+  - when a full-text PDF is declared, sets `needs_choice`, completes the job and sends `intake.needs_choice`; the user's choice enqueues a new `intake_url` job that continues from the saved fetch;
   - on success, creates the Project, Source and Article in one transaction and deletes the intake; figures stay reference-only;
   - on rejection, deletes the intake and every fetched blob, keeping only the path-free error on the job.
 
@@ -1376,9 +1400,9 @@ continue exactly as for an upload.
 - [ ] T334 [US5] Worker handlers in `backend/src/rwb/worker/handlers_us5.py`: `intake_url` (light lane; decision A1) and `fetch_figures` — Refs: FR-005a, NFR-009
 - [ ] T335 [US5] Extend `backend/src/rwb/api/routers/projects.py`: `source/refetch` returns `202 {intake, job}` (decision A1) — Refs: FR-020
 - [ ] T335a [US5] Intake API (decision A1):
-  - `POST /api/intakes`, `GET` / `DELETE /api/intakes/{id}` and `POST /api/intakes/{id}/choice` in `backend/src/rwb/api/routers/intakes.py`;
+  - `POST /api/intakes`, `GET` / `DELETE /api/intakes/{id}` and `POST /api/intakes/{id}/choice` (with `409 intake_not_awaiting_choice`) in `backend/src/rwb/api/routers/intakes.py`;
   - `GET /api/jobs/{job_id}` in `backend/src/rwb/api/routers/jobs.py`;
-  - the `intake.accepted` / `intake.rejected` events in `backend/src/rwb/api/routers/events.py`.
+  - the `intake.needs_choice`, `intake.accepted` and `intake.rejected` events in `backend/src/rwb/api/routers/events.py`.
 
   Refs: FR-007, FR-011, FR-016, SC-010
 - [ ] T336 [US5] Frontend changes in three files:
@@ -1390,8 +1414,8 @@ continue exactly as for an upload.
 
 ### Checkpoint for User Story 5
 
-- [ ] T337 [P] [US5] `gpu` end-to-end evaluation in `backend/tests/eval/test_sc002_html_e2e.py`, using the benchmark HTML article (openly licensed, committed under `backend/tests/fixtures/corpus/open/` and served by the local test server; decision A8). The resulting video passes the SC-001 checks, and its references show the URL, section heading and quoted excerpt — Refs: SC-002
-- [ ] T338 [P] [US5] `gpu` benchmark `sc018_html` in `backend/tests/eval/test_sc018_html.py`: from URL submission (intake) to the created project's metadata view in ≤ 1 min, using the corpus benchmark HTML article, with network time excluded — Refs: SC-018
+- [ ] T337 [P] [US5] `gpu` end-to-end evaluation in `backend/tests/eval/test_sc002_html_e2e.py`, using the benchmark HTML article from T301a, served by the local test server. The resulting video passes the SC-001 checks, and its references show the URL, section heading and quoted excerpt — Refs: SC-002
+- [ ] T338 [P] [US5] `gpu` benchmark `sc018_html` in `backend/tests/eval/test_sc018_html.py`: from URL submission (intake) to the created project's metadata view in ≤ 1 min, using the benchmark HTML article from T301a, with network time excluded — Refs: SC-018
 - [ ] T339 [US5] Manual live run, never in CI, with protocol and results in `backend/tests/eval/sc005_live_run.md`:
   - 20 public HTML articles from ≥ 10 sites, including a research repository, a blogging platform, a scientific blog and a university site;
   - no site configuration;
@@ -1426,7 +1450,7 @@ continue exactly as for an upload.
 - [ ] T347 Re-record the golden frames for the real hand in `backend/tests/fixtures/golden/frames/` and re-run `backend/tests/integration/test_render_frames.py` — Refs: FR-046
 - [ ] T348 [P] Accessibility fixes found by T342 across `frontend/src/components/` and `frontend/src/app/` — Refs: NFR-010, SC-017
 - [ ] T349 [P] Empty states (no projects, no analysis, no storyboard, no renders, setup not done) in `frontend/src/components/EmptyState.tsx`, used by the screens — Refs: SC-017
-- [ ] T350 Assemble the full evaluation set (decision A8): ≥ 10 articles (≥ 5 PDFs and ≥ 5 HTML) for SC-003, SC-004 and SC-004a.
+- [ ] T350 Complete the full evaluation set (decision A8): add at least 5 HTML articles to the PDF half from T103a, for at least 10 articles for SC-003, SC-004 and SC-004a.
   - Openly licensed articles go under `backend/tests/fixtures/corpus/open/`.
   - Any other article is listed with `committed = false` and fetched by `corpus/download.py`.
   - Every article is recorded in `backend/tests/fixtures/corpus/MANIFEST.toml`.
@@ -1444,9 +1468,9 @@ continue exactly as for an upload.
 
 - [ ] T354 [P] `gpu` sweep of SC-003 and SC-004a on the full set in `backend/tests/eval/test_sc003_sc004a_full.py` — Refs: SC-003, SC-004a
 - [ ] T355 [P] `gpu` responsiveness measurement under benchmark conditions in `backend/tests/eval/test_nfr005_responsiveness.py`: editing, reordering, approving and opening respond in ≤ 1 s; progress updates arrive at least every 5 s — Refs: NFR-005
-- [ ] T356 Run the SC-004 reviewer protocol (`backend/tests/eval/sc004_review.md`) on the full set ([Open issue A16](#open-issues)) — Refs: SC-004
+- [ ] T356 Run the SC-004 reviewer protocol (`backend/tests/eval/sc004_review.md`) on the full set; if no reviewer is available, the report lists SC-004 as pending ([Open issue A16](#open-issues)) — Refs: SC-004
 - [ ] T357 Re-run the SC-001 acceptance with the real hand (`backend/tests/eval/test_sc001_acceptance.py`) plus a visual review of the hand's realism — Refs: SC-001, FR-046
-- [ ] T358 Run a moderated first-time-user session, with protocol and results in `backend/tests/eval/sc017_usability.md`: active time ≤ 20 min, excluding processing ([Open issue A16](#open-issues)) — Refs: SC-017
+- [ ] T358 Run a moderated first-time-user session, with protocol and results in `backend/tests/eval/sc017_usability.md`: active time ≤ 20 min, excluding processing; if no first-time user is available, the report lists SC-017 as pending ([Open issue A16](#open-issues)) — Refs: SC-017
 - [ ] T359 Run the full sweep and report the results; stop for owner approval before any merge:
   - `scripts/check.sh --eval` (which runs the `eval` tests T179 and T240), `npm --prefix frontend run e2e` and `pytest -m gpu`;
   - quickstart "Polish";
@@ -1545,7 +1569,7 @@ evaluation and checkpoint tasks.
 |---|---|---|
 | FR-001 | T056, T160, T161, T168, T171 | T124, T182 |
 | FR-002 | T056, T144, T176, T204, T253 | T118, T131, T182 |
-| FR-003 | T143, T165a, T217, T218, T252, T268 | T027, T114, T123a, T127, T131, T182, T188, T188a, T196, T196b, T199, T232, T239 |
+| FR-003 | T143, T165a, T217, T218, T252, T268 | T027, T114, T123a, T127, T131, T182, T188, T188a, T196, T196b, T199, T232, T239, T243 |
 | FR-004 | T143, T144, T165, T203, T204, T223a | T114, T115, T129, T182, T187, T188, T188a, T189, T196a, T198a, T278 |
 | FR-005 | T057, T059, T074, T089, T098, T168, T173a, T176, T293, T295 | T028, T034, T040, T041, T048, T099, T285, T287 |
 | FR-005a | T057, T058, T067, T074, T075, T077, T089, T098, T154, T165, T165a, T167, T170, T173a, T174, T218, T220, T221, T222, T270, T293, T294, T334 | T025, T026, T027, T038, T039, T048, T099, T123, T123a, T127, T129, T196, T196b, T197, T198a, T285, T286 |
@@ -1557,8 +1581,8 @@ evaluation and checkpoint tasks.
 | FR-011 | T055, T171, T331, T335a, T336 | T312, T316, T317 |
 | FR-012 | T150, T151, T153 | T101, T120 |
 | FR-013 | T327 | T300, T308 |
-| FR-014 | T169, T172, T326 | T120, T128, T308 |
-| FR-015 | T135, T151, T169, T172 | T108, T108a, T120, T128, T308 |
+| FR-014 | T169, T172, T326 | T102a, T120, T128, T308 |
+| FR-015 | T135, T151, T169, T172 | T102a, T108, T108a, T120, T128, T308 |
 | FR-016 | T325a, T328, T331, T335a, T336 | T305a, T310, T315, T316 |
 | FR-017 | T135, T331 | T107, T308 |
 | FR-018 | T133, T134, T160, T325, T327, T331 | T106 |
@@ -1570,13 +1594,13 @@ evaluation and checkpoint tasks.
 | FR-023 | T140, T162, T173 | T121 |
 | FR-024 | T136, T139, T162 | T109, T117, T121, T189 |
 | FR-025 | T137, T139, T164 | T110, T112, T185, T189 |
-| FR-025a | T133, T139, T150, T164, T165, T170, T175, T218, T327 | T101, T103, T112, T112a, T114, T117, T120, T122, T129, T189, T300, T308 |
+| FR-025a | T133, T139, T150, T164, T165, T170, T175, T218, T327 | T101, T103, T112, T112a, T114, T117, T120, T122, T123b, T127, T129, T189, T196c, T197, T198, T300, T308 |
 | FR-026 | T133, T135, T138, T139, T151, T164, T327 | T101, T108a, T111, T112, T120, T127, T129, T300, T308 |
 | FR-027 | T056, T142, T161, T168, T174 | T113 |
 | FR-028 | T141, T158, T163 | T117, T122 |
-| FR-029 | T141, T163 | T112, T122 |
+| FR-029 | T141, T163 | T112, T122, T123b |
 | FR-030 | T142, T170, T174, T247 | T113, T127, T129 |
-| FR-031 | T141, T165, T174 | T112, T115, T129 |
+| FR-031 | T141, T165, T174 | T112, T115, T123b, T129 |
 | FR-032 | T141, T163, T174 | T116, T129 |
 | FR-033 | T143, T157, T165, T170, T174 | T114, T126, T131, T182 |
 | FR-034 | T203, T216, T217, T222 | T187, T190, T196, T198, T225 |
@@ -1585,9 +1609,9 @@ evaluation and checkpoint tasks.
 | FR-037 | T201, T202, T209, T210, T211 | T185, T191 |
 | FR-038 | T201, T211, T217 | T185 |
 | FR-039 | T213, T219, T221, T223 | T193, T196, T197, T198, T225 |
-| FR-040 | T203, T218, T221, T222, T223 | T187, T197, T198, T199 |
+| FR-040 | T203, T218, T221, T222, T223 | T187, T196c, T197, T198, T199 |
 | FR-040a | T203, T216, T218, T221, T223 | T189, T196, T198, T225 |
-| FR-041 | T203, T218, T221, T222, T223a | T188, T188a, T196, T196a, T197, T198, T198a, T199, T225 |
+| FR-041 | T203, T218, T221, T222, T223a | T188, T188a, T196, T196a, T196c, T197, T198, T198a, T199, T225 |
 | FR-042 | T201, T207, T212 | T185, T192 |
 | FR-043 | T206 | T184, T192 |
 | FR-044 | T007, T019, T052, T132, T200, T207, T208, T244, T258, T318, T346, T352 | T006, T192 |
@@ -1607,7 +1631,7 @@ evaluation and checkpoint tasks.
 | FR-058 | T060, T219, T253, T261, T265, T269, T289, T290, T295 | T024, T234, T278, T279, T287, T288, T297 |
 | FR-059 | T069, T252, T269, T271, T272, T291, T293 | T232, T241, T242, T282 |
 | FR-060 | T065, T066, T067, T068, T156, T157, T161, T167, T215, T267 | T033, T036, T124, T126, T281 |
-| FR-061 | T057, T058, T074, T075, T077, T089, T098, T292, T294 | T025, T026, T037, T038, T048, T099, T280, T281, T286, T288, T297, T312 |
+| FR-061 | T057, T058, T074, T075, T077, T089, T098, T292, T294 | T025, T026, T037, T038, T048, T099, T280, T281, T286, T288, T297, T311, T312 |
 | FR-062 | T166, T169, T175, T336 | T127, T130, T315, T316 |
 | FR-063 | T145, T166, T170, T174 | T119, T131 |
 | FR-064 | T145, T251, T263, T269 | T119, T233, T239 |
@@ -1625,12 +1649,12 @@ evaluation and checkpoint tasks.
 | NFR-010 | T014, T095, T148, T158, T348 | T005, T117, T185, T342 |
 | NFR-011 | T061, T064, T083, T084, T088, T096 | T029, T044, T045, T050, T099, T182 |
 | SC-001 | — | T102, T275, T337, T343, T357, T359 |
-| SC-002 | — | T337, T340, T343, T359 |
-| SC-003 | T350 | T109, T110, T177, T354, T359 |
-| SC-004 | T350 | T181, T356, T359 |
-| SC-004a | T350 | T177, T178, T354, T359 |
+| SC-002 | — | T301a, T337, T340, T343, T359 |
+| SC-003 | T350 | T103a, T109, T110, T177, T354, T359 |
+| SC-004 | T350 | T103a, T181, T182, T356, T359 |
+| SC-004a | T350 | T103a, T177, T178, T354, T359 |
 | SC-005 | — | T339, T340, T359 |
-| SC-006 | — | T179, T182, T359 |
+| SC-006 | — | T102a, T179, T182, T359 |
 | SC-007 | — | T300, T308, T340, T359 |
 | SC-008 | — | T300, T307, T340, T359 |
 | SC-009 | — | T301, T305, T306, T340, T359 |
@@ -1640,9 +1664,9 @@ evaluation and checkpoint tasks.
 | SC-013 | T246 | T227, T229, T272a, T272b, T273, T273a, T276, T359 |
 | SC-014 | T250 | T230, T275, T276, T359 |
 | SC-015 | T351 | T279, T296, T297, T359 |
-| SC-016 | — | T280, T281, T297, T359 |
+| SC-016 | — | T280, T281, T297, T311, T359 |
 | SC-017 | T348, T349 | T342, T358, T359 |
-| SC-018 | T351 | T102, T180, T182, T338, T359 |
+| SC-018 | T351 | T102, T180, T182, T301a, T338, T359 |
 | SC-019 | T351 | T224, T225, T359 |
 | SC-020 | T351 | T274, T359 |
 | SC-021 | T351 | T274, T359 |
@@ -1669,7 +1693,7 @@ unchanged. None of the decisions changes the spec or the constitution.
 | A8 | **Corpus licensing.** | Only articles under CC-BY or a more permissive license are committed, each recorded in a manifest with source URL, license, retrieval date and attribution. Other articles are fetched by a download script into a git-ignored folder. Location: see the corpus row in the table below. | Added: T101a, T101b. Changed: T102, T179, T337, T338, T350 |
 | A9 | **No independent forced aligner for SC-013.** | No aligner dependency. A golden set of 3 scenes with hand-annotated word onsets is checked without the `gpu` marker; the annotation protocol is documented in `backend/tests/eval/`. A `gpu` drift check re-synthesizes the scenes so that a voice or Piper change triggers re-annotation. | Added: T272a, T272b, T273a. Changed: T273, T276 |
 | A10 | **Citation check basis (FR-026).** | New field `Article.references` (a reference list detected from the article's own reference section) and new blocker kind `unsupported_citation`. Citation patterns are checked against it; with no reference list, every citation pattern is flagged. | Added: T108a. Changed: T101, T111, T112, T120, T127, T129, T133, T135, T138, T139, T151, T164, T300, T308, T327 |
-| A11 | **Formulas that cannot be read reliably.** | Blocks containing formulas are marked (`ContentBlock.has_formula`). Statements that cite them are rated `unclear` automatically, without calling the model, and go through the flag, fix or accept flow (FR-025a). | Added: T112a. Changed: T101, T120, T129, T133, T139, T150, T164, T300, T308, T327 |
+| A11 | **Formulas that cannot be read reliably.** | Blocks containing formulas are marked (`ContentBlock.has_formula`). Statements that cite them are rated `unclear` automatically, without calling the model. Follow-up (2026-12-15): such a flag **cannot be accepted**; the user must edit the statement so it no longer depends on the formula block, re-source it to a block without a formula, or remove it (`409 formula_statement_not_acceptable`). Detection thresholds: math fonts, or ≥ 15 % mathematical characters with at least 3 of them; HTML signals as in research R11; starting values that tests may recalibrate. | Added: T112a; follow-up: T123b, T196c. Changed: T101, T120, T129, T133, T139, T150, T164, T300, T308, T327; follow-up: T112a, T127, T129, T139, T150, T164, T165, T170, T175, T197, T198, T218, T221 |
 | A12 | **No tool for generating TypeScript types.** | openapi-typescript 7.13.0, dev-only, MIT (checked 2026-12-15 and recorded in `THIRD_PARTY_LICENSES.md`). | Changed: T052, T093 |
 | A13 | **SC-006 does not need a GPU.** | The SC-006 evaluation has no `gpu` marker. Follow-up decision (2026-12-15): a third marker, `eval`, groups slow tests that need no GPU; SC-006 (T179) and, by a later owner decision the same day, the SC-022 no-figures video test (T240) are marked `eval`, excluded from the default run (`pytest -m "not eval and not gpu"`) and run at every checkpoint by `scripts/check.sh --eval`, on any machine. Markers are strict. | Changed: T179; follow-up: Format section, T004, T008, T011, T020, checkpoints T021, T099, T182, T225, T276, T297, T340, T359, and "Within each phase"; T240 marked `eval`; T239 and T280 to be timed when written and moved only with the owner's approval |
 | A15 | No port for model downloads. | Accepted as proposed: a `ModelSourcePort`, recorded in `contracts/ports.md`. | No change (T064, T082) |
@@ -1690,6 +1714,7 @@ The owner accepted all of these on 2026-12-15. They are file locations and forma
 | Golden images under `backend/tests/fixtures/golden/`; manual protocols and reports under `backend/tests/eval/` | The plan gives no location |
 | Test corpus in `backend/tests/fixtures/corpus/`: `MANIFEST.toml` (one entry per article: source URL, license, retrieval date, attribution, sha256, `committed`), openly licensed files in `open/`, `download.py` for the rest, and the git-ignored `external/` folder (decision A8) | The decision asks for the manifest location to be recorded here |
 | SC-013 golden set in `backend/tests/fixtures/eval/sc013_golden/` and its protocol in `backend/tests/eval/sc013_annotation_protocol.md` (decision A9) | The plan gives no location |
+| SC-006 test set in `backend/tests/fixtures/corpus/open/sc006/` with correct answers in `backend/tests/fixtures/eval/sc006_truth.toml`; evaluation-set PDFs in `corpus/open/eval/`; benchmark HTML article in `corpus/open/benchmark-article/` | The plan gives no location |
 | Constitution housekeeping (removing the Sync Impact Report comment) is **not** a task | It would change the constitution; the plan leaves it to a separate commit by the owner |
 
 ## Open issues
@@ -1701,4 +1726,4 @@ blocks a phase.
 | # | Issue | Where it comes from | Affected tasks |
 |---|---|---|---|
 | A14 | **Plan open decisions (non-blocking):** the project's own license and the real hand asset. Phases 4–6 use the placeholder hand (T257). The real asset (T345) must come from the owner before the Polish checkpoint. T352 records the project license only if it has been decided. | plan Open decisions | T257, T345, T346, T352 |
-| A16 | **People needed:** SC-004 needs a subject-matter reviewer, and SC-017 needs a first-time user for a moderated session. | spec SC-004, SC-017 | T181, T356, T358 |
+| A16 | **People needed:** SC-004 needs a subject-matter reviewer, and SC-017 needs a first-time user for a moderated session. If they are not available at a checkpoint, the protocol is still written, the report lists the criterion as pending, and the owner decides whether to merge. | spec SC-004, SC-017 | T181, T182, T356, T358 |
