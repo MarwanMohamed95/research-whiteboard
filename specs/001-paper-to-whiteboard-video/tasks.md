@@ -91,7 +91,7 @@ dependencies.
 
 ### Checkpoint for Phase 0
 
-- [ ] T021 Run `scripts/check.sh --eval` and the [quickstart "Setup" checkpoint](quickstart.md#setup); report the actual results (including failures) and stop for owner approval before any merge — Refs: Principle V, Development Workflow
+- [X] T021 Run `scripts/check.sh --eval` and the [quickstart "Setup" checkpoint](quickstart.md#setup); report the actual results (including failures) and stop for owner approval before any merge — Refs: Principle V, Development Workflow
 
 ---
 
