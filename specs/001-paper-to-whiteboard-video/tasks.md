@@ -87,7 +87,7 @@ dependencies.
 - [X] T017 [P] Create the `backend/models.lock` skeleton: TOML `[[model]]` entries for `llm:qwen3:8b-q4_K_M` and `voice:en_US-ljspeech-high` with the fields `id`, `kind`, `source`, `revision`, `digest`/`sha256`, `size_bytes`, `license` (values are filled in T086) — Refs: NFR-001a
 - [X] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
 - [X] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
-- [ ] T020 Implement `scripts/check.sh`, the local CI-equivalent: `ruff`, `mypy`, `lint-imports`, `pytest` (the default suite, excluding `eval` and `gpu`), `check_licenses.py`, `npm --prefix frontend test`, `npm --prefix frontend run build`. The `--eval` option also runs `pytest -m eval` after the default suite and treats "no tests collected" as a pass, so it works in phases that have no `eval` tests yet — Refs: Principle V
+- [X] T020 Implement `scripts/check.sh`, the local CI-equivalent: `ruff`, `mypy`, `lint-imports`, `pytest` (the default suite, excluding `eval` and `gpu`), `check_licenses.py`, `npm --prefix frontend test`, `npm --prefix frontend run build`. The `--eval` option also runs `pytest -m eval` after the default suite and treats "no tests collected" as a pass, so it works in phases that have no `eval` tests yet — Refs: Principle V
 
 ### Checkpoint for Phase 0
 
