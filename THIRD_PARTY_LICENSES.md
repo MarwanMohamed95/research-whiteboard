@@ -9,7 +9,8 @@ restriction on use or redistribution.
 - **Use**: *in-process* = imported by the product; *separate process* = run as its own executable or
   service and talked to over pipes, the command line or HTTP; *downloaded at setup* = fetched only
   after user consent (NFR-001a); *dev/test only* = never shipped.
-- Planning date: 2026-12-14. Source of decisions:
+- Planning date: 2026-12-14; Phase 0 tools verified on 2026-12-15 against the PyPI and npm
+  registry metadata of the version named in each row. Source of decisions:
   [specs/001-paper-to-whiteboard-video/research.md](specs/001-paper-to-whiteboard-video/research.md).
 
 ## Project license
@@ -71,8 +72,8 @@ PyMuPDF (AGPL-3.0); original rhasspy/piper (archived and unmaintained).
 
 | Name | License | Status |
 |---|---|---|
-| Next.js | MIT (telemetry disabled in all scripts) | confirm at adoption |
-| React / React DOM | MIT | confirm at adoption |
+| Next.js (`next`) | MIT (telemetry disabled in all scripts) | verified (npm, 16.5.1) |
+| React / React DOM (`react`, `react-dom`) | MIT | verified (npm, 19.3.1) |
 
 ## Bundled assets
 
@@ -87,13 +88,17 @@ PyMuPDF (AGPL-3.0); original rhasspy/piper (archived and unmaintained).
 
 | Name | License | Status |
 |---|---|---|
-| pytest, pytest-httpserver | MIT | confirm at adoption |
-| Hypothesis | MPL-2.0 | confirm at adoption |
+| pytest | MIT | verified (PyPI, 9.2.0) |
+| pytest-httpserver | MIT | confirm at adoption |
+| Hypothesis | MPL-2.0 | verified (PyPI, 6.173.3) |
 | reportlab (fixture PDFs) | BSD-3-Clause | confirm at adoption |
-| import-linter | BSD-2-Clause | confirm at adoption |
-| ruff, mypy, uv | MIT / MIT / MIT or Apache-2.0 | confirm at adoption |
-| Vitest, Testing Library | MIT | confirm at adoption |
-| Playwright | Apache-2.0 | confirm at adoption |
+| import-linter | BSD-2-Clause | verified (PyPI, 2.17) |
+| ruff, mypy, uv (incl. its build backend `uv_build`) | MIT / MIT / MIT or Apache-2.0 | verified (PyPI: ruff 0.17.7, mypy 2.4.1, uv and uv-build 0.13.15) |
+| TypeScript (`typescript`, 5.x) | Apache-2.0 | verified (npm, 5.9.3) |
+| Vitest (`vitest`; npm installs its peer `vite`, MIT), Testing Library (`@testing-library/react`, `@testing-library/dom`) | MIT | verified (npm: vitest 5.1.2, vite 8.4.3, @testing-library/react 16.3.3, @testing-library/dom 10.4.2) |
+| jsdom (DOM for Vitest and Testing Library) | MIT | verified (npm, 31.3.0) |
+| DefinitelyTyped type packages (`@types/react`, `@types/react-dom`, `@types/node`), required by the Next.js TypeScript build | MIT | verified (npm: 19.3.4, 19.3.0, 22.20.8) |
+| Playwright (`@playwright/test`) | Apache-2.0 | verified (npm, 1.66.0) |
 | openapi-typescript (frontend API types from the backend OpenAPI schema; decision A12) | MIT (checked on the npm registry, version 7.13.0, 2026-12-15) | verified |
 
 ## Test corpus (development and test only, decision A8)
