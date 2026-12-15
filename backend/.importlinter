@@ -1,0 +1,32 @@
+# Layering contract (constitution Principle IV; plan.md, Project Structure).
+# Checked by `lint-imports` (run from backend/) and by tests/contract/test_layering.py.
+
+[importlinter]
+root_package = rwb
+include_external_packages = True
+
+[importlinter:contract:layers]
+name = Layers: api and worker -> application -> ports -> domain
+type = layers
+layers =
+    rwb.api : rwb.worker
+    rwb.application
+    rwb.ports
+    rwb.domain
+
+[importlinter:contract:forbidden]
+name = Domain and application import no frameworks, adapters, API or worker
+type = forbidden
+source_modules =
+    rwb.domain
+    rwb.application
+forbidden_modules =
+    fastapi
+    starlette
+    sqlalchemy
+    httpx
+    skia
+    PIL
+    rwb.adapters
+    rwb.api
+    rwb.worker
