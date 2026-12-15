@@ -4,8 +4,8 @@
 # Usage: scripts/check.sh [--eval]
 #
 #   (default)  ruff (lint and format check), mypy, lint-imports, pytest (the default group:
-#              not eval and not gpu), check_licenses.py, the frontend tests (Vitest) and the
-#              frontend static build.
+#              not eval and not gpu), check_licenses.py (declared and transitive packages),
+#              the frontend tests (Vitest) and the frontend static build.
 #   --eval     also runs `pytest -m eval` after the default suite. "No tests collected" counts
 #              as a pass, so this works in phases that have no eval tests yet. Every phase
 #              checkpoint runs this.
@@ -75,6 +75,9 @@ fi
 
 echo "Tool versions: $(uv --version), node $(node --version 2>/dev/null || echo 'not found')"
 
+# The license check (and its pytest contract test) reads the installed metadata of both Python
+# environments; `uv run --locked` syncs the backend one, this syncs the sidecar's.
+run_step "uv sync tts-sidecar (locked)" uv sync --locked --project "$ROOT/tts-sidecar"
 run_step "ruff check" in_backend ruff check --config "$RUFF_CONFIG" . ../scripts
 run_step "ruff format --check" in_backend ruff format --config "$RUFF_CONFIG" --check . ../scripts
 run_step "mypy" in_backend mypy
@@ -83,7 +86,7 @@ run_step "pytest (default: not eval and not gpu)" in_backend pytest
 if [ "$RUN_EVAL" -eq 1 ]; then
   run_step "pytest -m eval" pytest_eval
 fi
-run_step "check_licenses.py" in_backend python "$ROOT/scripts/check_licenses.py" "$ROOT"
+run_step "check_licenses.py (declared and transitive)" in_backend python "$ROOT/scripts/check_licenses.py" "$ROOT"
 run_step "frontend tests (Vitest)" npm --prefix "$FRONTEND" test
 run_step "frontend build (static export)" npm --prefix "$FRONTEND" run build
 
