@@ -69,7 +69,7 @@ dependencies.
 - [X] T002 [P] Write a smoke test that imports `rwb` and every layer subpackage (`domain`, `application`, `ports`, `adapters.*`, `worker`, `api`, `observability`) in `backend/tests/unit/test_package_layout.py` — Refs: Principle IV
 - [X] T003 [P] Write a layering test that runs the import-linter contracts programmatically and fails if `backend/.importlinter` is missing, has no contracts, or is broken, in `backend/tests/contract/test_layering.py` — Refs: Principle IV
 - [X] T004 [P] Write a test-harness test asserting that the default `pytest` run deselects the `eval` and `gpu` markers, that a test with an unregistered marker fails the run (strict markers), and that a socket connection to a non-loopback address raises during tests, in `backend/tests/unit/test_test_harness.py` — Refs: NFR-001, Principle V
-- [ ] T005 [P] Write a Vitest smoke test that renders the root layout and asserts `<html lang="en" dir="ltr">`, in `frontend/tests/layout.test.tsx` — Refs: NFR-010
+- [X] T005 [P] Write a Vitest smoke test that renders the root layout and asserts `<html lang="en" dir="ltr">`, in `frontend/tests/layout.test.tsx` — Refs: NFR-010
 - [ ] T006 [P] Write a license-table test asserting that every dependency declared in `backend/pyproject.toml`, `tts-sidecar/pyproject.toml` and `frontend/package.json` has a row in `THIRD_PARTY_LICENSES.md`, in `backend/tests/contract/test_license_table.py` — Refs: Principle II, FR-044
 
 ### Implementation for Phase 0
@@ -80,10 +80,10 @@ dependencies.
 - [X] T010 Create `backend/.importlinter` with two contracts. (1) Layers: `rwb.api` / `rwb.worker` → `rwb.application` → `rwb.ports` → `rwb.domain`. (2) Forbidden: `rwb.domain` and `rwb.application` must not import `fastapi`, `starlette`, `sqlalchemy`, `httpx`, `skia`, `PIL`, `rwb.adapters`, `rwb.api` or `rwb.worker` — Refs: Principle IV
 - [X] T011 Create the test tree `backend/tests/{unit,integration,contract,eval,fixtures}/` (each with `__init__.py`) and `backend/tests/conftest.py`: docs for the `eval` and `gpu` markers, and a socket guard that allows loopback only — Refs: NFR-001, Principle V
 - [X] T012 [P] Create the sidecar skeleton: `tts-sidecar/pyproject.toml` (its own uv project, package `rwb_tts_sidecar`, no Piper dependency yet), `tts-sidecar/LICENSE` (full GPL-3.0 text) and `tts-sidecar/src/rwb_tts_sidecar/__init__.py` — Refs: Principle II
-- [ ] T013 [P] Create `frontend/package.json` (Next.js, React, TypeScript; every script prefixed with `NEXT_TELEMETRY_DISABLED=1`), `frontend/next.config.ts` (`output: 'export'`, unoptimized images, no remote patterns) and `frontend/tsconfig.json` — Refs: Principle II, NFR-001, NFR-003
-- [ ] T014 Create `frontend/src/app/layout.tsx` (`lang="en"`, `dir="ltr"`, no remote fonts) and a placeholder `frontend/src/app/page.tsx` — Refs: NFR-010
-- [ ] T015 [P] Configure Vitest and Testing Library in `frontend/vitest.config.ts` and `frontend/tests/setup.ts` — Refs: Principle V
-- [ ] T016 [P] Configure Playwright in `frontend/playwright.config.ts` with a smoke spec `frontend/e2e/smoke.spec.ts` that loads the built static export — Refs: Principle V
+- [X] T013 [P] Create `frontend/package.json` (Next.js, React, TypeScript; every script prefixed with `NEXT_TELEMETRY_DISABLED=1`), `frontend/next.config.ts` (`output: 'export'`, unoptimized images, no remote patterns) and `frontend/tsconfig.json` — Refs: Principle II, NFR-001, NFR-003
+- [X] T014 Create `frontend/src/app/layout.tsx` (`lang="en"`, `dir="ltr"`, no remote fonts) and a placeholder `frontend/src/app/page.tsx` — Refs: NFR-010
+- [X] T015 [P] Configure Vitest and Testing Library in `frontend/vitest.config.ts` and `frontend/tests/setup.ts` — Refs: Principle V
+- [X] T016 [P] Configure Playwright in `frontend/playwright.config.ts` with a smoke spec `frontend/e2e/smoke.spec.ts` that loads the built static export — Refs: Principle V
 - [ ] T017 [P] Create the `backend/models.lock` skeleton: TOML `[[model]]` entries for `llm:qwen3:8b-q4_K_M` and `voice:en_US-ljspeech-high` with the fields `id`, `kind`, `source`, `revision`, `digest`/`sha256`, `size_bytes`, `license` (values are filled in T086) — Refs: NFR-001a
 - [X] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
 - [ ] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
