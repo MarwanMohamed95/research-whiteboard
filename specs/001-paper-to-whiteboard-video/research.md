@@ -468,24 +468,29 @@ rendering (out of scope: never execute page scripts).
 4. **Number check** (FR-025): extract numbers from the statement (digits, decimals, percentages,
    ranges, scientific notation, p-values, years, spelled numbers zero–twenty) and require each
    normalized value to appear in at least one referenced quote. Rounding is not forgiven: "about 45 %"
-   for a quoted 45.3 % is flagged, and the user can fix it or accept it.
+   for a quoted 45.3 % is flagged as `number_unmatched`. The flag **cannot be accepted** (decision
+   N1; SC-003): it clears only when the number is corrected to match the passage, the statement is
+   re-sourced to a passage containing the number, or the statement is removed.
 5. **Meaning check** (FR-025a): the model rates each sourced statement against its quotes as
    supported / not supported / unclear, with a reason. Timeouts, errors or invalid output become
    **unclear** (edge case). Results are cached per (statement, quotes, model digest, prompt
    version). **Formulas** (decision A11): a statement whose reference points to a block marked
    `has_formula` is rated **unclear** without asking the model, with a fixed reason, and the flag
    **cannot be accepted** (`acceptable = false`; accept requests get `409
-   formula_statement_not_acceptable`). The user must edit the statement so it no longer depends on
-   the formula block, re-source it to a block without a formula, or remove it. This applies the spec edge case "formulas that
+   formula_statement_not_acceptable`). It clears once no referenced block has `has_formula`: the
+   user re-sources the statement, sets it to connective, or removes it (a text-only edit keeps the
+   flag). This applies the spec edge case "formulas that
    cannot be read reliably are not narrated as facts" deterministically; prompts still ask for
    spoken form.
 6. **Citations** (FR-026, decision A10): the schema has no citation field. Any reference-like
    pattern (author-year, [n], DOI) in generated text must match an entry of `Article.references`
    (the detected reference or bibliography section). Otherwise it is flagged as
-   `unsupported_citation` and blocks approval unless the user fixes or accepts it. When no reference
+   `unsupported_citation` and blocks approval. The flag **cannot be accepted** (decision N1; FR-026):
+   it clears only when the citation is removed, or the statement is removed. When no reference
    section was detected, every citation pattern is flagged.
 7. **User-written text**: marked `user_written`; a sentence the user marks as factual without a
-   fact reference is shown as unsourced and blocks approval unless accepted.
+   fact reference is shown as unsourced and blocks approval unless accepted (FR-031). The
+   acceptable flags are listed in [contracts/http-api.md](contracts/http-api.md) under `Blocker`.
 
 ---
 

@@ -44,7 +44,9 @@ reviewed source of truth for its shape.
 | 409 | `version_conflict`, `approval_required`, `approval_blocked` (+ `blockers[]`), `duration_exceeded` (+ `over_by_s`) | FR-003, FR-030, FR-041, FR-057 |
 | 409 | `running_job_conflict` (+ `job {id, kind, project_id}`) | FR-003, FR-005a (decision A4) |
 | 409 | `audio_required` (scene audio missing for the approved storyboard version) | FR-051 (decision A2) |
-| 409 | `formula_statement_not_acceptable` (accept refused: the statement's source block contains a formula; edit, re-source or remove it) | FR-025a, spec edge case on formulas (decision A11) |
+| 409 | `formula_statement_not_acceptable` (accept refused: the statement's source block contains a formula; re-source it, set it to connective or remove it) | FR-025a, spec edge case on formulas (decision A11) |
+| 409 | `number_unmatched_not_acceptable` (accept refused: a number in the statement is not in its referenced passage; correct the number, re-source the statement to a passage containing it, or remove the statement) | FR-025, SC-003 (decision N1) |
+| 409 | `unsupported_citation_not_acceptable` (accept refused: the statement cites a work that is not in the article's reference list; remove the citation or the statement) | FR-026 (decision N1) |
 | 409 | `intake_not_awaiting_choice` (a choice sent for an intake that is not in `needs_choice`) | FR-016 (decision A1) |
 | 409 | `models_not_installed`, `hardware_insufficient` (+ `unavailable_steps[]`) | NFR-001a, NFR-011 |
 | 502 | `unreachable`, `too_many_redirects` | FR-008, FR-011 |
@@ -102,7 +104,7 @@ and everything it fetched; the job keeps only the path-free error.
 | GET | `/api/projects/{id}/script` | Current version (sections, sentences, checks, durations, blockers[]) + `ETag` |
 | PATCH | `/api/projects/{id}/script[?confirm=true]` | `If-Match`; ops: `edit_sentence`, `insert_sentence`, `delete_sentence`, `set_sentence_kind`, `relink_sentence {fact_ids}`, `rename_section`. Creates a new version, revokes approval (FR-004, FR-031); cancels queued dependent jobs (`cancelled_jobs[]`, FR-005a); `409 running_job_conflict` unless `confirm=true` when a running job depends on the script (decision A4) |
 | POST | `/api/projects/{id}/script/sections/{sid}/regenerate` | `{instruction?}` → `202 Job` (FR-032) |
-| POST | `/api/projects/{id}/script/flags/{statement_id}/accept` | Explicit acceptance (FR-025a). `409 formula_statement_not_acceptable` when the statement is sourced from a formula block (decision A11) |
+| POST | `/api/projects/{id}/script/flags/{statement_id}/accept` | Explicit acceptance of the statement's acceptable flags (FR-025a, FR-031; see `Blocker.acceptable`). When it has none: `409 formula_statement_not_acceptable` (sourced from a formula block, decision A11), `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable` (decision N1), checked in that order |
 | POST | `/api/projects/{id}/script/checks/retry` | Re-run the meaning check for unclear items → `202 Job` |
 | POST | `/api/projects/{id}/script/approve` | `If-Match`; `409 approval_blocked {blockers[]}` or `duration_exceeded {over_by_s}` (User Story 1 scenarios 5, 8) |
 | GET | `/api/projects/{id}/script/export` | Text document with references and attribution (FR-063, FR-064) |
@@ -113,10 +115,10 @@ and everything it fetched; the job keeps only the path-free error.
 |---|---|---|
 | POST | `/api/projects/{id}/storyboard/generate` | `202 Job`; `409 approval_required` without a valid script approval (FR-003) |
 | GET | `/api/projects/{id}/storyboard` | Scenes, estimates, blockers[] + `ETag` |
-| PATCH | `/api/projects/{id}/storyboard[?confirm=true]` | `If-Match`; ops: `edit_scene_narration`, `edit_element`, `set_drawing_order`, `set_animation`, `set_transition`, `add_scene`, `remove_scene`, `reorder_scenes`, `relink_script {script_version}` (decision A3: requires a valid approval of that script version; re-runs the partition check and returns `narration_mismatch` / `unassigned_sentence` blockers). New version, approval revoked; queued dependents cancelled; `409 running_job_conflict` unless `confirm=true` (decision A4) |
+| PATCH | `/api/projects/{id}/storyboard[?confirm=true]` | `If-Match`; ops: `edit_scene_narration`, `set_narration_kind {scene_id, item_id, kind}`, `relink_narration {scene_id, item_id, fact_ids}` (FR-040: the same sourcing and labelling operations as the script's `set_sentence_kind` and `relink_sentence`), `edit_element`, `set_drawing_order`, `set_animation`, `set_transition`, `add_scene`, `remove_scene`, `reorder_scenes`, `relink_script {script_version}` (decision A3: requires a valid approval of that script version; re-runs the partition check and returns `narration_mismatch` / `unassigned_sentence` blockers). New version, approval revoked; queued dependents cancelled; `409 running_job_conflict` unless `confirm=true` (decision A4) |
 | POST | `/api/projects/{id}/storyboard/scenes/{scene_id}/regenerate` | `{target: visuals\|narration\|both, instruction?}` → `202 Job` (FR-040a) |
 | GET | `/api/projects/{id}/storyboard/scenes/{scene_id}/still.png` | Still of the final drawn state (FR-039); light job if not cached |
-| POST | `/api/projects/{id}/storyboard/flags/{statement_id}/accept` | Explicit acceptance (FR-025a). `409 formula_statement_not_acceptable` when the narration is sourced from a formula block (decision A11) |
+| POST | `/api/projects/{id}/storyboard/flags/{statement_id}/accept` | Explicit acceptance of a narration item's acceptable flags (FR-025a, FR-040). When it has none: `409 formula_statement_not_acceptable` (decision A11), `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable` (decision N1), checked in that order. Diagram values have no accept action |
 | POST | `/api/projects/{id}/storyboard/approve` | `If-Match`; blockers as for the script (FR-041) |
 
 ## Audio, preview and export
@@ -155,9 +157,14 @@ Blocker        { kind: duration|number_unmatched|unsupported_citation|meaning_no
                        meaning_unclear|unsourced|empty_scene|no_visual|unsourced_value|
                        narration_mismatch|unassigned_sentence, target_id, reason, acceptable }
                  # unsupported_citation: FR-026, decision A10
-                 # meaning_unclear also covers statements whose source block has a formula (A11);
-                 #   those have acceptable: false, and the UI offers no accept action
+                 # meaning_unclear also covers statements whose source block has a formula (A11)
                  # narration_mismatch / unassigned_sentence: storyboard relink, decision A3
+                 # acceptable (decisions A11, N1; the UI offers an accept action only when true):
+                 #   true  : meaning_not_supported; meaning_unclear when no referenced block has a
+                 #           formula; unsourced (user-written factual claim, FR-031)
+                 #   false : meaning_unclear from a formula block; number_unmatched (statements and
+                 #           diagram values); unsupported_citation; duration; empty_scene; no_visual;
+                 #           unsourced_value; narration_mismatch; unassigned_sentence
 SourceRefView  { quote, location: {type:"pdf", page} | {type:"html", url, section_heading},
                  char_start, char_end }
 Intake         { id, requested_url, state, full_text_pdf_offer?, job_id }

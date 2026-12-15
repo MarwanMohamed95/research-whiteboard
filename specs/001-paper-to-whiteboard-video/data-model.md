@@ -165,8 +165,8 @@ mathematical notation. Detection uses generic signals only:
   starting values; the extraction tests may recalibrate them, and research R11 records any change.
 - **HTML**: MathML, TeX delimiters, and image-only equations with TeX `alt` text.
 
-Statements citing such a block are rated `unclear` automatically, and the flag **cannot be accepted**
-(see StatementChecks).
+Factual statements citing such a block are rated `unclear` automatically, and the flag **cannot be
+accepted** (see StatementChecks).
 
 **ReferenceList** (decision A10): `section_id` (the section whose heading is classified as
 references, bibliography, works cited or literature cited), `entries[] {text, char_start,
@@ -225,15 +225,21 @@ section; `article_text[char_start:char_end] == text`.
 
 | Field | Type | Rules |
 |---|---|---|
-| numbers | `{status: ok \| flagged, unmatched: [str]}` | FR-025 |
-| citations | `{status: ok \| flagged, unmatched: [str]}` | FR-026, decision A10: a citation pattern (author-year, `[n]`, DOI) in the statement that does not match an entry of `Article.references` is flagged; any citation pattern is flagged when `references` is null |
-| meaning | `{rating: supported \| not_supported \| unclear, reason, checked_hash, acceptable: bool}` | FR-025a; `checked_hash` = hash(text + quotes + model fingerprint). If any referenced block has `has_formula = true`, the rating is `unclear` with the fixed reason "the source passage contains a formula that cannot be checked reliably", and the model is not asked (decision A11). Such a flag has `acceptable = false`: it **cannot be accepted**. The user must edit the statement so that it no longer depends on the formula block, re-source it to a block without a formula, or remove it (spec edge case: unreliable formulas are not narrated as facts). Every other flag has `acceptable = true` |
-| acceptance | `{accepted_at, approval_id?}`? | User's explicit acceptance of a flagged item; recorded with the approval (FR-025a). Refused while `meaning.acceptable = false` (`409 formula_statement_not_acceptable`) |
+| numbers | `{status: ok \| flagged, unmatched: [str]}` | FR-025, SC-003. A flag (blocker `number_unmatched`) **cannot be accepted** (decision N1). It clears only when the number is corrected to match the referenced passage, the statement is re-sourced to a passage containing the number, or the statement is removed |
+| citations | `{status: ok \| flagged, unmatched: [str]}` | FR-026, decision A10: a citation pattern (author-year, `[n]`, DOI) in the statement that does not match an entry of `Article.references` is flagged; any citation pattern is flagged when `references` is null. A flag (blocker `unsupported_citation`) **cannot be accepted** (decision N1). It clears only when the citation is removed from the statement, or the statement is removed |
+| meaning | `{rating: supported \| not_supported \| unclear, reason, checked_hash, acceptable: bool}` | FR-025a; `checked_hash` = hash(text + quotes + model fingerprint). If any referenced block has `has_formula = true`, the rating is `unclear` with the fixed reason "the source passage contains a formula that cannot be checked reliably", and the model is not asked (decision A11). Such a flag has `acceptable = false`: it **cannot be accepted** (spec edge case: unreliable formulas are not narrated as facts). It clears once no block referenced by the statement's `fact_ids` has `has_formula`: by re-sourcing the statement to blocks without a formula, by setting its kind to `connective` (the formula rule and the meaning check apply only to `factual` statements), or by removing it. "Editing" the statement means editing its text **and** its references; a text-only edit keeps the flag. Every other meaning flag has `acceptable = true` |
+| acceptance | `{accepted_at, approval_id?, covers: list[meaning \| unsourced]}`? | User's explicit acceptance of a flagged item; recorded with the approval (FR-025a). It covers only the acceptable flags: a `meaning` flag with `acceptable = true`, and the unsourced label of a user-written factual statement (FR-031). It never clears a `numbers` or `citations` flag (decision N1). An accept request for a statement with no acceptable flag is refused with the code of its flag: `409 formula_statement_not_acceptable`, `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable`, checked in that order |
 
-A statement **blocks approval** if `numbers.status = flagged`, `citations.status = flagged` or
-`meaning.rating ≠ supported`, unless `acceptance` is set; or if it is user-marked factual with no
-fact reference and not accepted. A statement with `meaning.acceptable = false` can never be
-accepted, so it blocks approval until it is edited, re-sourced or removed.
+A statement **blocks approval** if any of these holds:
+
+- `numbers.status = flagged` (never acceptable; decision N1);
+- `citations.status = flagged` (never acceptable; decision N1);
+- `meaning.rating ≠ supported` and `acceptance` does not cover `meaning` (impossible while
+  `meaning.acceptable = false`);
+- it is user-marked factual with no fact reference and `acceptance` does not cover `unsourced`.
+
+Number, citation and formula flags therefore block approval until the statement is fixed as
+described above or removed.
 
 ---
 
@@ -287,7 +293,7 @@ or any sentence blocks approval.
 |---|---|---|
 | id | str | Stable across versions |
 | order | int | |
-| narration | list[`SceneSentence`] | Each item = script sentence id (if from the script) + text + checks; user/regenerated text follows FR-040/FR-040a rules |
+| narration | list[`SceneSentence`] | See SceneSentence below; user-written and regenerated items follow the FR-040/FR-040a rules |
 | visual_elements | list[`VisualElement`] | ≥ 1 for approval; see [contracts/visual-spec.md](contracts/visual-spec.md) |
 | drawing_order | list[element_id] | A permutation of the elements |
 | animation | list[`AnimationInstruction`] | e.g. `draw(element)`, `write(label)`, `arrow(a,b)`, `highlight(element)`, `pause(s)`, each optionally bound to a narration sentence |
@@ -295,9 +301,23 @@ or any sentence blocks approval.
 | estimated_duration_s | float | |
 | revision | int | +1 on any change; feeds cache keys |
 
-**Partition rule** (FR-035): concatenating `narration` of all scenes, restricted to items with a
-script sentence id, must equal the approved script's sentence list exactly, in order, with no gaps
-or duplicates. User-added or regenerated narration is allowed in addition, and is checked
+**SceneSentence** (one narration item; FR-040 applies the script's sourcing and labelling rules):
+
+| Field | Type | Rules |
+|---|---|---|
+| id | str | Stable within the scene; the `item_id` of the storyboard narration operations |
+| script_sentence_id | str? | Set for items taken from the script. Kept when the item is edited in the storyboard; the partition rule compares these ids |
+| text | str | English |
+| kind | enum `factual` \| `connective` | Copied from the script sentence for items taken from the script; changed with `set_narration_kind`. Connective items need no reference (FR-029) |
+| fact_ids | list[str] | Required for `factual` items (FR-029, FR-040); copied from the script sentence for items taken from the script; changed with `relink_narration`. The formula rule and the meaning check read these ids |
+| origin | enum `generated` \| `regenerated` \| `user_written` | Items taken from the script copy the script sentence's origin; any storyboard edit of the item sets `user_written` (FR-031, FR-040); scene regeneration sets `regenerated` (FR-040a) |
+| checks | `StatementChecks` | Same checks and blocking rule as script sentences (FR-024, FR-025, FR-025a, FR-026, FR-040) |
+
+**Partition rule** (FR-035): concatenating the `script_sentence_id`s of all scenes' `narration`,
+restricted to items that have one, must equal the approved script's sentence ids exactly, in
+order, with no gaps or duplicates. The rule compares ids, not text: an item edited in the
+storyboard keeps its `script_sentence_id` and gets `origin = user_written`, and still satisfies
+the rule. User-added or regenerated narration is allowed in addition, and is checked
 (FR-040, FR-040a).
 
 **Relink after a script edit** (decision A3; edge case "keep and adjust"). After an approved
@@ -307,16 +327,22 @@ either regenerates the storyboard or applies the `relink_script` operation. Reli
 - creates a new storyboard version with `script_id` set to the newly approved script version, and
   keeps every scene and every manual edit;
 - re-runs the partition rule against the new version;
-- flags each scene with a narration item whose script sentence was removed or whose text no
-  longer matches (blocker `narration_mismatch`);
+- flags each narration item whose script sentence was removed from the script, or whose script
+  sentence's text changed between the old and the new script version (blocker
+  `narration_mismatch`). Text the user edited in the storyboard is not a mismatch by itself;
 - flags each new-version sentence that is in no scene (blocker `unassigned_sentence`, naming the
   neighbouring scenes);
 - requires a valid approval of the new script version (`require_approved_script()`).
 
-Storyboard approval stays blocked until every mismatch is fixed by editing scene narration.
+Storyboard approval stays blocked until every mismatch is fixed by editing scene narration: an
+item whose script sentence changed is cleared by editing it (it keeps its `script_sentence_id`);
+an item whose script sentence was removed is removed, or kept as user-added narration without a
+`script_sentence_id`.
 
 **Approval rules** (FR-041): ≥ 1 scene; every scene has narration and ≥ 1 visual element; every
-diagram/chart label or value that carries a number has a valid fact reference (FR-025, FR-038);
+diagram/chart label or value that carries a number has a valid fact reference (`unsourced_value`)
+and the number is in that fact's passage (`number_unmatched`; neither can be accepted, decision N1;
+FR-025, FR-038);
 the partition rule holds against `script_id` (no `narration_mismatch` or `unassigned_sentence`);
 no unaccepted blocking statement; total estimate ≤ 300 s − overhead.
 
@@ -331,7 +357,7 @@ no unaccepted blocking statement; total estimate ≤ 300 s − overhead.
 | artifact_id, artifact_version | UUID, int | |
 | content_hash | hash | Must equal the artifact's current hash to be valid |
 | approved_at | timestamp | FR-033 |
-| accepted_flags | list[{statement_ref, check, reason}] | FR-025a |
+| accepted_flags | list[{statement_ref, check: meaning \| unsourced, reason}] | FR-025a, FR-031; number and citation flags are never accepted (decision N1) |
 | revoked_at, revoked_reason | timestamp?, enum `edited` \| `script_changed` \| `source_refetched` | FR-004, FR-020 |
 
 **Validity**: an approval is valid only if not revoked **and** `content_hash` matches the

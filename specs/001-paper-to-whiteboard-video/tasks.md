@@ -435,23 +435,26 @@ benchmark PDF and the fake model.
   Refs: FR-024, SC-003
 - [ ] T110 [P] [US1] Unit tests for the number check (`data-model.md StatementChecks.numbers`), in `backend/tests/unit/test_number_check.py`:
   - covers digits, decimals, percentages, ranges, scientific notation, p-values, years, and spelled-out numbers from zero to twenty;
-  - rounding is not forgiven (Interpretation 6).
+  - rounding is not forgiven (Interpretation 6);
+  - a flagged number produces the blocker `number_unmatched`, with `acceptable: false` (decision N1).
 
   Refs: FR-025, SC-003
 - [ ] T111 [P] [US1] Unit tests for the citation check (`data-model.md StatementChecks.citations`; decision A10), in `backend/tests/unit/test_citation_check.py`:
   - author-year, `[n]` and DOI patterns that match an entry of `Article.references` pass;
-  - a pattern with no matching entry is flagged and produces the blocker `unsupported_citation`;
+  - a pattern with no matching entry is flagged and produces the blocker `unsupported_citation`, with `acceptable: false` (decision N1);
   - when `references = null`, every citation pattern is flagged.
 
   Refs: FR-026
-- [ ] T112 [P] [US1] Unit tests for the statement blocking rule (`data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.meaning`, `StatementChecks.acceptance`, `Sentence.kind`, `Sentence.origin`), in `backend/tests/unit/test_statement_checks.py`:
+- [ ] T112 [P] [US1] Unit tests for the statement blocking rule (`data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.meaning`, `StatementChecks.acceptance`, `Sentence.kind`, `Sentence.origin`; decision N1), in `backend/tests/unit/test_statement_checks.py`:
   - blocked by flagged numbers, flagged citations, a meaning rating other than `supported`, or an unsourced user-written factual sentence;
-  - an acceptance unblocks.
+  - an acceptance unblocks only what it covers: a meaning flag with `acceptable = true`, and an unsourced user-written factual sentence;
+  - flagged numbers and flagged citations are never unblocked by an acceptance (decision N1).
 
-  Refs: FR-025, FR-025a, FR-026, FR-029, FR-031
+  Refs: FR-025, FR-025a, FR-026, FR-029, FR-031, SC-003
 - [ ] T112a [P] [US1] Unit tests for the formula rule (`data-model.md ContentBlock.has_formula`, `StatementChecks.meaning`; decision A11), in `backend/tests/unit/test_formula_rule.py`:
   - a statement whose reference points to a block with `has_formula = true` is rated `unclear` with the fixed reason, and the model is not called;
-  - it cannot be accepted (`meaning.acceptable = false`): it blocks approval until it is edited so that it no longer depends on the formula block, re-sourced to a block without a formula, or removed;
+  - it cannot be accepted (`meaning.acceptable = false`) and blocks approval until no referenced block has `has_formula`: it is re-sourced to blocks without a formula, set to `connective`, or removed;
+  - a text-only edit that keeps the references keeps the flag;
   - the same applies to analysis items, script sentences and scene narration.
 
   Refs: FR-025a
@@ -525,10 +528,19 @@ benchmark PDF and the fake model.
   Refs: FR-003, FR-005a
 - [ ] T123b [P] [US1] Integration test for formula-sourced script statements (decision A11), in `backend/tests/integration/test_formula_statement_flow.py`:
   - accepting a script sentence whose reference points to a `has_formula` block returns `409 formula_statement_not_acceptable`; no acceptance is recorded and approval stays blocked;
-  - each of these clears the flag: editing the sentence so that it no longer depends on the formula block, re-sourcing it (`relink_sentence`) to a block without a formula, and removing it;
+  - a text-only `edit_sentence` keeps the flag;
+  - each of these clears it, because no referenced block has `has_formula` any more: re-sourcing (`relink_sentence`) to a block without a formula, `set_sentence_kind` to `connective`, and `delete_sentence`;
   - after that the script can be approved.
 
   Refs: FR-025a, FR-029, FR-031
+- [ ] T123c [P] [US1] Integration test for number and citation flags in the script (decision N1; `data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.acceptance`), in `backend/tests/integration/test_number_citation_flags.py`:
+  - accepting a sentence with an unmatched number returns `409 number_unmatched_not_acceptable`; accepting one with an unsupported citation returns `409 unsupported_citation_not_acceptable`; no acceptance is recorded and approval stays blocked;
+  - a sentence with both an acceptable meaning flag and a number flag: the accept covers the meaning flag only, and the number flag still blocks;
+  - each of these clears the number flag: correcting the number to match the passage (`edit_sentence`), re-sourcing to a passage containing it (`relink_sentence`), and `delete_sentence`;
+  - each of these clears the citation flag: removing the citation (`edit_sentence`) and `delete_sentence`;
+  - after that the script can be approved.
+
+  Refs: FR-025, FR-026, FR-033, SC-003
 - [ ] T124 [P] [US1] Integration test for the project lifecycle (`data-model.md Project.deleted_at`), in `backend/tests/integration/test_projects.py`:
   - create, list, and open in ≤ 1 s;
   - delete cancels the project's jobs and garbage-collects unreferenced blobs;
@@ -542,9 +554,10 @@ benchmark PDF and the fake model.
   - ETag/If-Match, with `409 version_conflict` on a stale version;
   - `approval_blocked` with `blockers[]` (including the `unsupported_citation` kind; decision A10), `duration_exceeded` with `over_by_s`, and `approval_required`;
   - script `PATCH`: `409 running_job_conflict` with `job {id, kind, project_id}`, the `confirm=true` repeat, and `cancelled_jobs[]` (decision A4);
-  - accepting a formula-sourced statement returns `409 formula_statement_not_acceptable`; blockers carry `acceptable` (decision A11).
+  - accepting a formula-sourced statement returns `409 formula_statement_not_acceptable` (decision A11); accepting a statement whose only flags are number or citation flags returns `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable` (decision N1);
+  - every blocker carries `acceptable`, set per kind as in the `Blocker` schema.
 
-  Refs: FR-003, FR-005a, FR-025a, FR-026, FR-030, FR-062
+  Refs: FR-003, FR-005a, FR-025, FR-025a, FR-026, FR-030, FR-062
 - [ ] T128 [P] [US1] Vitest test for the article view, in `frontend/tests/article.test.tsx`:
   - metadata with found/missing flags and the page count;
   - the standard sections found and missing;
@@ -555,8 +568,9 @@ benchmark PDF and the fake model.
   - estimated length per section and in total;
   - user-written marker and unsourced label;
   - regenerate-section dialog with an optional instruction;
-  - flags with reasons and an accept option, including unsupported citations;
-  - a formula-source flag has no accept option and explains that the statement must be edited so it no longer depends on the formula, re-sourced to a block without a formula, or removed (decision A11);
+  - flags with reasons; an accept option only for meaning flags and unsourced user-written claims;
+  - number and unsupported-citation flags have no accept option and explain the fix: correct the number, re-source or remove the statement; remove the citation or the statement (decision N1);
+  - a formula-source flag has no accept option and explains that the statement must be re-sourced to a block without a formula, set to connective, or removed (decision A11);
   - the "over by N s" message when approval is blocked;
   - an edit after approval shows the script as not approved again;
   - a `409 running_job_conflict` opens the confirm-cancel dialog naming the job; confirming repeats the edit with `confirm=true`.
@@ -576,7 +590,7 @@ benchmark PDF and the fake model.
 - [ ] T138 [P] [US1] Citation check against `Article.references`, producing `unsupported_citation` (decision A10), in `backend/src/rwb/domain/citation_check.py` — Refs: FR-026
 - [ ] T139 [P] [US1] Domain types for references and checks:
   - `Fact` and `SourceReference` (`data-model.md Fact.id`, `Fact.category`, `Fact.statement`, `Fact.reference`, `SourceReference.block_id`, `SourceReference.quote`, `SourceReference.char_start`, `SourceReference.char_end`, `SourceReference.location`, `SourceReference.verified`) in `backend/src/rwb/domain/facts.py`;
-  - `StatementChecks` (`data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.meaning`, `StatementChecks.acceptance`), the blocking rule and the formula rule, which sets `meaning.acceptable = false` so the flag cannot be accepted (decision A11) in `backend/src/rwb/domain/statement_checks.py`.
+  - `StatementChecks` (`data-model.md StatementChecks.numbers`, `StatementChecks.citations`, `StatementChecks.meaning`, `StatementChecks.acceptance`), the blocking rule (number and citation flags are never acceptable; decision N1) and the formula rule, which sets `meaning.acceptable = false` so the flag cannot be accepted (decision A11) in `backend/src/rwb/domain/statement_checks.py`.
 
   Refs: FR-024, FR-025, FR-025a, FR-026
 - [ ] T140 [P] [US1] `Analysis`, `AnalysisItem` and `NotStated` (`data-model.md Analysis.facts`, `Analysis.problem`, `Analysis.method`, `Analysis.contributions`, `Analysis.key_findings`, `Analysis.limitations`, `Analysis.model_fingerprint`, `AnalysisItem.fact_ids`) in `backend/src/rwb/domain/analysis.py` — Refs: FR-023
@@ -646,10 +660,10 @@ benchmark PDF and the fake model.
   Refs: FR-025, FR-025a, FR-026
 - [ ] T165 [US1] Script review in `backend/src/rwb/application/script_review.py`:
   - edit operations, which revoke approval and invalidate dependent jobs;
-  - accept a flag, refusing statements sourced from a formula block with `formula_statement_not_acceptable` (decision A11);
+  - accept a flag, covering only acceptable flags; a statement with none is refused with `formula_statement_not_acceptable` (decision A11), `number_unmatched_not_acceptable` or `unsupported_citation_not_acceptable` (decision N1);
   - approve, recording the time, version and accepted flags.
 
-  Refs: FR-004, FR-005a, FR-031, FR-033, FR-025a
+  Refs: FR-004, FR-005a, FR-031, FR-033, FR-025, FR-025a, FR-026
 - [ ] T165a [US1] Running-job conflict on edit (decision A4) in `backend/src/rwb/application/jobs.py`, used by `backend/src/rwb/application/script_review.py`:
   - queued dependents are cancelled and returned;
   - a running dependent raises a conflict naming the job, unless `confirm=true`, in which case it is cancelled before the edit is saved.
@@ -675,10 +689,10 @@ benchmark PDF and the fake model.
   - ETag/If-Match;
   - `PATCH` with `?confirm=true`, `409 running_job_conflict` naming the job, and `cancelled_jobs[]` (decision A4);
   - blockers;
-  - accept a flag (with `409 formula_statement_not_acceptable` for formula-sourced statements) and retry checks;
+  - accept a flag (with `409 formula_statement_not_acceptable`, `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable` when the statement has no acceptable flag) and retry checks;
   - approve and export.
 
-  Refs: FR-030, FR-033, FR-063, FR-025a, FR-005a
+  Refs: FR-030, FR-033, FR-063, FR-025, FR-025a, FR-026, FR-005a
 - [ ] T171 [P] [US1] Project screens:
   - project list in `frontend/src/app/page.tsx`;
   - new project (PDF upload, specific error messages) in `frontend/src/app/projects/new/page.tsx`;
@@ -695,7 +709,7 @@ benchmark PDF and the fake model.
   - on `409 running_job_conflict`, uses `ConfirmCancelDialog` (T173a).
 
   Refs: FR-027, FR-030, FR-031, FR-032, FR-033, FR-063, FR-005a
-- [ ] T175 [P] [US1] Traceability and flag components in `frontend/src/components/SourceReference.tsx` and `frontend/src/components/StatementFlags.tsx`. `StatementFlags` hides the accept option for blockers with `acceptable: false` and shows why (decision A11) — Refs: FR-062, FR-025a
+- [ ] T175 [P] [US1] Traceability and flag components in `frontend/src/components/SourceReference.tsx` and `frontend/src/components/StatementFlags.tsx`. `StatementFlags` shows the accept option only for blockers with `acceptable: true` (`meaning_not_supported`, `meaning_unclear` without a formula, `unsourced`); for every other kind (formula-sourced statements, `number_unmatched`, `unsupported_citation` and the non-statement kinds) it hides the option and shows how to fix the flag (decisions A11, N1) — Refs: FR-062, FR-025, FR-025a, FR-026
 - [ ] T176 [P] [US1] Step status bar (not started, queued with position, running with progress, completed, failed, needs re-approval) in `frontend/src/components/StepStatusBar.tsx` — Refs: FR-005, FR-002
 
 ### Checkpoint for User Story 1
@@ -742,18 +756,21 @@ an approved fixture script.
 
   Refs: FR-021a, FR-025, FR-036, FR-037, FR-038, FR-042, NFR-010
 - [ ] T186 [P] [US2] Hypothesis tests for the partition rule, in `backend/tests/unit/test_partition.py`:
-  - every approved sentence appears exactly once, in order;
+  - every approved sentence id appears exactly once, in order (`data-model.md SceneSentence.script_sentence_id`); the rule compares ids, not text;
+  - an item edited in the storyboard keeps its `script_sentence_id` and still satisfies the rule;
   - user-added narration is allowed;
   - gaps and duplicates are rejected.
 
   Refs: FR-035
-- [ ] T187 [P] [US2] Unit tests for storyboard edit operations (`data-model.md Scene.drawing_order`, `Scene.animation`, `Scene.transition_out`, `Scene.revision`, `Storyboard.estimated_duration_s`), in `backend/tests/unit/test_storyboard_ops.py`:
-  - edit narration (same sourcing and labelling rules as script edits);
+- [ ] T187 [P] [US2] Unit tests for storyboard edit operations (`data-model.md Scene.drawing_order`, `Scene.animation`, `Scene.transition_out`, `Scene.revision`, `Storyboard.estimated_duration_s`, `SceneSentence.kind`, `SceneSentence.fact_ids`, `SceneSentence.origin`), in `backend/tests/unit/test_storyboard_ops.py`:
+  - edit narration (same sourcing and labelling rules as script edits): an edited item keeps its `script_sentence_id` and gets `origin = user_written`; a `factual` item needs `fact_ids`;
+  - `set_narration_kind` and `relink_narration` behave like the script's `set_sentence_kind` and `relink_sentence`, and re-run the item's checks;
+  - items taken from the script copy `kind` and `fact_ids` from their script sentence;
   - edit element; set drawing order (must be a permutation); set animation; set transition;
   - add, remove and reorder scenes;
   - each operation creates a new version, increments `revision`, recomputes the total estimate and revokes approval.
 
-  Refs: FR-034, FR-040, FR-004, FR-048
+  Refs: FR-034, FR-040, FR-029, FR-031, FR-004, FR-048
 - [ ] T188 [P] [US2] Unit tests for storyboard approval blockers (`data-model.md Storyboard.status`, `Storyboard.script_id`), in `backend/tests/unit/test_storyboard_approval.py`:
   - blocked when: there are no scenes, a scene has no narration or no visual, a value is unsourced, a flag is not accepted, a `narration_mismatch` or `unassigned_sentence` blocker remains, or the total exceeds 300 s minus overhead;
   - `require_approved_storyboard()` refuses without a valid approval;
@@ -762,7 +779,7 @@ an approved fixture script.
   Refs: FR-041, FR-003, FR-004
 - [ ] T188a [P] [US2] Unit tests for `relink_script` (`data-model.md Storyboard.script_id`; decision A3), in `backend/tests/unit/test_storyboard_relink.py`:
   - it creates a new storyboard version that points to the newly approved script version, keeping every scene and manual edit;
-  - a scene whose script sentence was removed or changed gets `narration_mismatch`;
+  - an item whose script sentence was removed from the script, or whose script sentence's text changed between the two script versions, gets `narration_mismatch`; an item the user edited in the storyboard, with an unchanged script sentence, does not;
   - a new-version sentence in no scene gets `unassigned_sentence`, naming its neighbouring scenes;
   - approval stays blocked until narration edits clear every flag;
   - it is refused with `approval_required` without a valid approval of the target script version;
@@ -817,25 +834,34 @@ an approved fixture script.
   - `confirm=true` cancels the job and applies the edit.
 
   Refs: FR-003, FR-005a
-- [ ] T196c [P] [US2] Integration test for formula-sourced scene narration (decision A11), in `backend/tests/integration/test_formula_narration_flow.py`:
+- [ ] T196c [P] [US2] Integration test for formula-sourced scene narration (decision A11; `data-model.md SceneSentence.fact_ids`, `SceneSentence.kind`), in `backend/tests/integration/test_formula_narration_flow.py`:
   - accepting it returns `409 formula_statement_not_acceptable`, and storyboard approval stays blocked;
-  - editing the narration so that it no longer depends on the formula block, re-sourcing it to a block without a formula, or removing it clears the flag.
+  - a text-only `edit_scene_narration` keeps the flag;
+  - each of these clears it, because no referenced block has `has_formula` any more: `relink_narration` to a block without a formula, `set_narration_kind` to `connective`, and removing the item.
 
   Refs: FR-025a, FR-040, FR-041
+- [ ] T196d [P] [US2] Integration test for number and citation flags in the storyboard (decision N1; `data-model.md SceneSentence.fact_ids`, `StatementChecks.numbers`, `StatementChecks.citations`, `Scene.visual_elements`), in `backend/tests/integration/test_storyboard_number_citation_flags.py`:
+  - narration: accepting an item with an unmatched number returns `409 number_unmatched_not_acceptable`, and one with an unsupported citation returns `409 unsupported_citation_not_acceptable`; storyboard approval stays blocked;
+  - narration: correcting the number, `relink_narration` to a passage containing it, or removing the item clears the number flag; removing the citation or the item clears the citation flag;
+  - diagram values: a chart or diagram value not in its fact's passage gives a `number_unmatched` blocker with `acceptable: false` and no accept action; correcting the value, changing the element's fact reference to a passage containing it (`edit_element`), or removing the element clears it;
+  - after that the storyboard can be approved.
+
+  Refs: FR-025, FR-026, FR-038, FR-040, FR-041, SC-003
 - [ ] T197 [P] [US2] API contract tests for the storyboard endpoints, in `backend/tests/contract/test_api_us2.py`:
   - ETag/If-Match;
   - blockers, including `narration_mismatch` and `unassigned_sentence`;
-  - the `relink_script` operation;
+  - the `relink_script`, `set_narration_kind` and `relink_narration` operations;
   - `409 running_job_conflict` and `confirm=true`;
   - `still.png`;
-  - accepting formula-sourced scene narration returns `409 formula_statement_not_acceptable` (decision A11).
+  - accepting formula-sourced scene narration returns `409 formula_statement_not_acceptable` (decision A11); accepting narration whose only flags are number or citation flags returns `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable` (decision N1);
+  - every blocker carries `acceptable`, set per kind as in the `Blocker` schema.
 
-  Refs: FR-025a, FR-039, FR-040, FR-041, FR-005a
+  Refs: FR-025, FR-025a, FR-026, FR-039, FR-040, FR-041, FR-005a
 - [ ] T198 [P] [US2] Vitest test for the storyboard editor, in `frontend/tests/storyboard.test.tsx`:
   - each scene shows narration, elements, drawing order, animation, transition and duration;
   - reorder, add, remove;
   - the total updates immediately;
-  - blockers are shown; a formula-source flag on scene narration has no accept option and explains why (decision A11);
+  - blockers are shown; an accept option appears only for blockers with `acceptable: true`; formula-source, number and citation flags on narration, and number flags on diagram values, have none and explain the fix (decisions A11, N1);
   - regenerate dialog (target plus instruction);
   - still preview.
 
@@ -859,7 +885,7 @@ an approved fixture script.
 - [ ] T200 [US2] Record skia-python (confirm the wrapper license), svgelements, defusedxml, Pillow, Tabler Icons (MIT) and Kalam (OFL-1.1) in `THIRD_PARTY_LICENSES.md`, then add the libraries to `backend/pyproject.toml` — Refs: Principle II, FR-044
 - [ ] T201 [P] [US2] `VisualElementSpec` tagged union and its validation in `backend/src/rwb/domain/visual_spec.py` — Refs: FR-036, FR-037, FR-038, FR-021a, FR-042
 - [ ] T202 [P] [US2] `SceneDrawing`, `Stroke`, `TextRun`, `Hatch` and `CanvasSpec` in `backend/src/rwb/domain/drawing.py` — Refs: FR-037, FR-045
-- [ ] T203 [US2] `Storyboard`, `Scene` and `AnimationInstruction` in `backend/src/rwb/domain/storyboard.py`, with the edit operations, the `relink_script` operation and its `narration_mismatch` / `unassigned_sentence` blockers (decision A3), the partition rule and the approval rules (`data-model.md Storyboard.script_id`, `Storyboard.scenes`, `Storyboard.estimated_duration_s`, `Storyboard.content_hash`, `Storyboard.status`, `Scene.order`, `Scene.narration`, `Scene.visual_elements`, `Scene.drawing_order`, `Scene.animation`, `Scene.transition_out`, `Scene.estimated_duration_s`, `Scene.revision`) — Refs: FR-004, FR-034, FR-035, FR-040, FR-040a, FR-041, FR-048
+- [ ] T203 [US2] `Storyboard`, `Scene` and `AnimationInstruction` in `backend/src/rwb/domain/storyboard.py`, with the edit operations, the `relink_script` operation and its `narration_mismatch` / `unassigned_sentence` blockers (decision A3), the partition rule and the approval rules (`data-model.md Storyboard.script_id`, `Storyboard.scenes`, `Storyboard.estimated_duration_s`, `Storyboard.content_hash`, `Storyboard.status`, `Scene.order`, `Scene.narration`, `Scene.visual_elements`, `Scene.drawing_order`, `Scene.animation`, `Scene.transition_out`, `Scene.estimated_duration_s`, `Scene.revision`, `SceneSentence.id`, `SceneSentence.script_sentence_id`, `SceneSentence.text`, `SceneSentence.kind`, `SceneSentence.fact_ids`, `SceneSentence.origin`, `SceneSentence.checks`). It includes the `set_narration_kind` and `relink_narration` operations; items taken from the script copy `kind` and `fact_ids`; an edited item keeps its `script_sentence_id` and gets `origin = user_written`; the partition rule compares ids — Refs: FR-004, FR-029, FR-031, FR-034, FR-035, FR-040, FR-040a, FR-041, FR-048
 - [ ] T204 [US2] Extend `backend/src/rwb/domain/approvals.py` and `backend/src/rwb/domain/project.py`: storyboard approval, the `script_changed` cascade, and stages up to `storyboard_approved` — Refs: FR-002, FR-004
 - [ ] T205 [P] [US2] `RenderEnginePort` (`plan_scene`, `render_still`, `engine_fingerprint`) in `backend/src/rwb/ports/render.py` — Refs: Principle IV
 - [ ] T206 [P] [US2] Allowlist SVG sanitizer using defusedxml in `backend/src/rwb/adapters/render_skia/svg_sanitize.py` — Refs: FR-043, Principle VI
@@ -877,21 +903,21 @@ an approved fixture script.
 - [ ] T218 [US2] Storyboard review in `backend/src/rwb/application/storyboard_review.py`:
   - edit operations, including `relink_script` (requires a valid approval of the target script version; decision A3);
   - scene regeneration, with checks on the narration;
-  - accept a flag, refusing formula-sourced narration with `formula_statement_not_acceptable` (decision A11); approve;
+  - accept a flag, covering only acceptable flags; narration with none is refused with `formula_statement_not_acceptable` (decision A11), `number_unmatched_not_acceptable` or `unsupported_citation_not_acceptable` (decision N1); approve;
   - invalidation of dependent jobs through the running-job conflict of T165a (decision A4).
 
-  Refs: FR-003, FR-040, FR-040a, FR-041, FR-005a, FR-025a
+  Refs: FR-003, FR-040, FR-040a, FR-041, FR-005a, FR-025, FR-025a, FR-026
 - [ ] T219 [US2] Scene still use case in `backend/src/rwb/application/scene_still.py`: a light job, cached by the visual-plan key — Refs: FR-039, FR-058
 - [ ] T220 [US2] Worker handlers in `backend/src/rwb/worker/handlers_us2.py`: `generate_storyboard` and `regenerate_scene` (heavy), `scene_still` (light) — Refs: FR-005a
 - [ ] T221 [US2] Storyboard router in `backend/src/rwb/api/routers/storyboard.py`:
   - generate, get;
-  - `PATCH` with `relink_script`, `?confirm=true` and `409 running_job_conflict`;
+  - `PATCH` with `relink_script`, `set_narration_kind`, `relink_narration` (`data-model.md SceneSentence.kind`, `SceneSentence.fact_ids`), `?confirm=true` and `409 running_job_conflict`;
   - regenerate scene, `still.png`;
-  - accept a flag (with `409 formula_statement_not_acceptable` for formula-sourced narration), approve.
+  - accept a flag (with `409 formula_statement_not_acceptable`, `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable` when the narration has no acceptable flag), approve.
 
-  Refs: FR-039, FR-040, FR-040a, FR-041, FR-005a
+  Refs: FR-025, FR-026, FR-039, FR-040, FR-040a, FR-041, FR-005a
 - [ ] T222 [US2] Storyboard screen in `frontend/src/app/project/storyboard/page.tsx`: scene list, live total, blockers, approve; on `409 running_job_conflict`, uses `ConfirmCancelDialog` (T173a) — Refs: FR-034, FR-040, FR-041, FR-005a
-- [ ] T223 [P] [US2] Storyboard components in `frontend/src/components/SceneCard.tsx`, `frontend/src/components/ElementEditor.tsx` and `frontend/src/components/RegenerateSceneDialog.tsx`: still preview, element and narration editing, regeneration — Refs: FR-039, FR-040, FR-040a
+- [ ] T223 [P] [US2] Storyboard components in `frontend/src/components/SceneCard.tsx`, `frontend/src/components/ElementEditor.tsx` and `frontend/src/components/RegenerateSceneDialog.tsx`: still preview, element and narration editing, regeneration. Narration items show the user-written marker and the unsourced label, and offer the kind switch (`set_narration_kind`) and re-sourcing (`relink_narration`), as in the script editor (`data-model.md SceneSentence.kind`, `SceneSentence.fact_ids`, `SceneSentence.origin`) — Refs: FR-039, FR-040, FR-040a, FR-029, FR-031
 - [ ] T223a [US2] "Keep and adjust" in the UI (decision A3):
   - `frontend/src/components/ScriptChangedDialog.tsx` offers **Regenerate storyboard** or **Keep and adjust**, which applies `relink_script`; the storyboard screen shows it when its script is no longer the approved version;
   - mismatched scenes are flagged in `frontend/src/components/SceneCard.tsx`.
@@ -1593,25 +1619,25 @@ evaluation and checkpoint tasks.
 | FR-022 | T148, T153, T328 | T101, T120, T308 |
 | FR-023 | T140, T162, T173 | T121 |
 | FR-024 | T136, T139, T162 | T109, T117, T121, T189 |
-| FR-025 | T137, T139, T164 | T110, T112, T185, T189 |
+| FR-025 | T137, T139, T164, T165, T170, T175, T218, T221 | T110, T112, T123c, T127, T185, T189, T196d, T197 |
 | FR-025a | T133, T139, T150, T164, T165, T170, T175, T218, T327 | T101, T103, T112, T112a, T114, T117, T120, T122, T123b, T127, T129, T189, T196c, T197, T198, T300, T308 |
-| FR-026 | T133, T135, T138, T139, T151, T164, T327 | T101, T108a, T111, T112, T120, T127, T129, T300, T308 |
+| FR-026 | T133, T135, T138, T139, T151, T164, T165, T170, T175, T218, T221, T327 | T101, T108a, T111, T112, T120, T123c, T127, T129, T196d, T197, T300, T308 |
 | FR-027 | T056, T142, T161, T168, T174 | T113 |
 | FR-028 | T141, T158, T163 | T117, T122 |
-| FR-029 | T141, T163 | T112, T122, T123b |
+| FR-029 | T141, T163, T203, T223 | T112, T122, T123b, T187 |
 | FR-030 | T142, T170, T174, T247 | T113, T127, T129 |
-| FR-031 | T141, T165, T174 | T112, T115, T123b, T129 |
+| FR-031 | T141, T165, T174, T203, T223 | T112, T115, T123b, T129, T187 |
 | FR-032 | T141, T163, T174 | T116, T129 |
-| FR-033 | T143, T157, T165, T170, T174 | T114, T126, T131, T182 |
+| FR-033 | T143, T157, T165, T170, T174 | T114, T123c, T126, T131, T182 |
 | FR-034 | T203, T216, T217, T222 | T187, T190, T196, T198, T225 |
 | FR-035 | T203, T217, T223a | T186, T188a, T190, T196a, T225 |
 | FR-036 | T201, T210 | T185, T191 |
 | FR-037 | T201, T202, T209, T210, T211 | T185, T191 |
-| FR-038 | T201, T211, T217 | T185 |
+| FR-038 | T201, T211, T217 | T185, T196d |
 | FR-039 | T213, T219, T221, T223 | T193, T196, T197, T198, T225 |
-| FR-040 | T203, T218, T221, T222, T223 | T187, T196c, T197, T198, T199 |
+| FR-040 | T203, T218, T221, T222, T223 | T187, T196c, T196d, T197, T198, T199 |
 | FR-040a | T203, T216, T218, T221, T223 | T189, T196, T198, T225 |
-| FR-041 | T203, T218, T221, T222, T223a | T188, T188a, T196, T196a, T196c, T197, T198, T198a, T199, T225 |
+| FR-041 | T203, T218, T221, T222, T223a | T188, T188a, T196, T196a, T196c, T196d, T197, T198, T198a, T199, T225 |
 | FR-042 | T201, T207, T212 | T185, T192 |
 | FR-043 | T206 | T184, T192 |
 | FR-044 | T007, T019, T052, T132, T200, T207, T208, T244, T258, T318, T346, T352 | T006, T192 |
@@ -1650,7 +1676,7 @@ evaluation and checkpoint tasks.
 | NFR-011 | T061, T064, T083, T084, T088, T096 | T029, T044, T045, T050, T099, T182 |
 | SC-001 | — | T102, T275, T337, T343, T357, T359 |
 | SC-002 | — | T301a, T337, T340, T343, T359 |
-| SC-003 | T350 | T103a, T109, T110, T177, T354, T359 |
+| SC-003 | T350 | T103a, T109, T110, T112, T123c, T177, T196d, T354, T359 |
 | SC-004 | T350 | T103a, T181, T182, T356, T359 |
 | SC-004a | T350 | T103a, T177, T178, T354, T359 |
 | SC-005 | — | T339, T340, T359 |
@@ -1693,7 +1719,8 @@ unchanged. None of the decisions changes the spec or the constitution.
 | A8 | **Corpus licensing.** | Only articles under CC-BY or a more permissive license are committed, each recorded in a manifest with source URL, license, retrieval date and attribution. Other articles are fetched by a download script into a git-ignored folder. Location: see the corpus row in the table below. | Added: T101a, T101b. Changed: T102, T179, T337, T338, T350 |
 | A9 | **No independent forced aligner for SC-013.** | No aligner dependency. A golden set of 3 scenes with hand-annotated word onsets is checked without the `gpu` marker; the annotation protocol is documented in `backend/tests/eval/`. A `gpu` drift check re-synthesizes the scenes so that a voice or Piper change triggers re-annotation. | Added: T272a, T272b, T273a. Changed: T273, T276 |
 | A10 | **Citation check basis (FR-026).** | New field `Article.references` (a reference list detected from the article's own reference section) and new blocker kind `unsupported_citation`. Citation patterns are checked against it; with no reference list, every citation pattern is flagged. | Added: T108a. Changed: T101, T111, T112, T120, T127, T129, T133, T135, T138, T139, T151, T164, T300, T308, T327 |
-| A11 | **Formulas that cannot be read reliably.** | Blocks containing formulas are marked (`ContentBlock.has_formula`). Statements that cite them are rated `unclear` automatically, without calling the model. Follow-up (2026-12-15): such a flag **cannot be accepted**; the user must edit the statement so it no longer depends on the formula block, re-source it to a block without a formula, or remove it (`409 formula_statement_not_acceptable`). Detection thresholds: math fonts, or ≥ 15 % mathematical characters with at least 3 of them; HTML signals as in research R11; starting values that tests may recalibrate. | Added: T112a; follow-up: T123b, T196c. Changed: T101, T120, T129, T133, T139, T150, T164, T300, T308, T327; follow-up: T112a, T127, T129, T139, T150, T164, T165, T170, T175, T197, T198, T218, T221 |
+| A11 | **Formulas that cannot be read reliably.** | Blocks containing formulas are marked (`ContentBlock.has_formula`). Statements that cite them are rated `unclear` automatically, without calling the model. Follow-up (2026-12-15): such a flag **cannot be accepted** (`409 formula_statement_not_acceptable`). It clears once no referenced block has `has_formula`: the user re-sources the statement, sets it to connective, or removes it; a text-only edit keeps the flag (clarified after the final analysis). Detection thresholds: math fonts, or ≥ 15 % mathematical characters with at least 3 of them; HTML signals as in research R11; starting values that tests may recalibrate. | Added: T112a; follow-up: T123b, T196c. Changed: T101, T120, T129, T133, T139, T150, T164, T300, T308, T327; follow-up: T112a, T127, T129, T139, T150, T164, T165, T170, T175, T197, T198, T218, T221; clarification: T112a, T123b, T196c |
+| N1 | **Number and citation flags cannot be accepted** (owner decision after the final analysis, 2026-12-15). | SC-003 requires 0 unmatched numbers in approved scripts and diagrams, and FR-026 forbids citations to works the article does not cite. Accepting `number_unmatched` or `unsupported_citation` is refused with `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable`; the UI shows no accept option and explains the fix. A number flag clears when the number is corrected, the statement is re-sourced to a passage containing it, or the statement is removed; a citation flag clears when the citation or the statement is removed. | Added: T123c, T196d. Changed: T110, T111, T112, T127, T129, T139, T165, T170, T175, T197, T198, T218, T221 |
 | A12 | **No tool for generating TypeScript types.** | openapi-typescript 7.13.0, dev-only, MIT (checked 2026-12-15 and recorded in `THIRD_PARTY_LICENSES.md`). | Changed: T052, T093 |
 | A13 | **SC-006 does not need a GPU.** | The SC-006 evaluation has no `gpu` marker. Follow-up decision (2026-12-15): a third marker, `eval`, groups slow tests that need no GPU; SC-006 (T179) and, by a later owner decision the same day, the SC-022 no-figures video test (T240) are marked `eval`, excluded from the default run (`pytest -m "not eval and not gpu"`) and run at every checkpoint by `scripts/check.sh --eval`, on any machine. Markers are strict. | Changed: T179; follow-up: Format section, T004, T008, T011, T020, checkpoints T021, T099, T182, T225, T276, T297, T340, T359, and "Within each phase"; T240 marked `eval`; T239 and T280 to be timed when written and moved only with the owner's approval |
 | A15 | No port for model downloads. | Accepted as proposed: a `ModelSourcePort`, recorded in `contracts/ports.md`. | No change (T064, T082) |

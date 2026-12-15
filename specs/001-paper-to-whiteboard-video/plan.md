@@ -173,15 +173,19 @@ asset (to be created).
    (constitution VI: "content that cannot be parsed").
 5. **The 5-minute limit includes the attribution card and pauses**. The narration budget is target
    minus that overhead (FR-057, SC-012).
-6. **Rounded numbers are not forgiven** by the number check (FR-025); the user can fix or accept.
+6. **Rounded numbers are not forgiven** by the number check (FR-025). By decision N1 the flag
+   cannot be accepted: the user corrects the number, re-sources the statement to a passage that
+   contains it, or removes the statement. The same holds for unsupported citations (FR-026): the
+   user removes the citation or the statement.
 7. **Supported GPUs**: NVIDIA (benchmarked). AMD cards that Ollama supports pass the load probe but
    are not benchmarked in the MVP.
 8. **Formulas (spec edge case, decision A11)**: "formulas that cannot be read reliably are not
    narrated as facts" is applied literally. Every block marked `has_formula` is treated as
    unreliable. A statement sourced from such a block is rated unclear, blocks approval, and **cannot
-   be explicitly accepted** (`409 formula_statement_not_acceptable`). The user must edit it so that
-   it no longer depends on the formula block, re-source it to a block without a formula, or remove
-   it. Acceptance (FR-025a) stays available for every other flag.
+   be explicitly accepted** (`409 formula_statement_not_acceptable`). It clears once no referenced
+   block has `has_formula`: the user re-sources it, sets it to connective, or removes it. Acceptance
+   (FR-025a) stays available for meaning flags not caused by a formula, and for unsourced
+   user-written claims (FR-031); number and citation flags cannot be accepted (decision N1).
 
 ## Decisions on task open issues (2026-12-15)
 
@@ -201,6 +205,7 @@ changes the spec or the constitution.
 | A11 | Content blocks containing formulas are marked `has_formula` (math fonts, or ≥ 15 % mathematical characters with at least 3 of them; MathML, TeX and TeX `alt` text in HTML; starting values the tests may recalibrate). Statements citing them are rated **unclear** automatically and, by the owner's follow-up decision, **cannot be accepted**: the user edits, re-sources or removes them (Interpretation 8) | data-model, http-api, llm-outputs, ports, research R11/R12 |
 | A12 | **openapi-typescript** (MIT, dev-only) generates the frontend API types | research R13, THIRD_PARTY_LICENSES |
 | A13 | The SC-006 evaluation does not use the `gpu` marker. Follow-up (2026-12-15): a third marker, `eval`, for slow tests that need no GPU. SC-006 is marked `eval`: excluded from the default run, run at every checkpoint on any machine. Second follow-up (same day): the SC-022 no-figures video test (T240) is also `eval`; T239 and T280 stay in the default group until timed, and moving them needs the owner's approval | Technical Context (Testing), research R16, quickstart |
+| N1 | Number flags (`number_unmatched`) and citation flags (`unsupported_citation`) **cannot be accepted**, because SC-003 requires 0 unmatched numbers in approved scripts and diagrams, and FR-026 forbids citations to works the article does not cite. Accept requests are refused with `409 number_unmatched_not_acceptable` or `409 unsupported_citation_not_acceptable`. A number flag clears when the number is corrected, the statement is re-sourced to a passage containing it, or the statement is removed; a citation flag clears when the citation or the statement is removed | data-model, http-api, research R12, Interpretations 6 and 8 |
 | A14, A16 | Remain **owner actions**: the project license and the real hand asset (A14); a subject-matter reviewer for SC-004 and a first-time user for SC-017 (A16) | none |
 
 

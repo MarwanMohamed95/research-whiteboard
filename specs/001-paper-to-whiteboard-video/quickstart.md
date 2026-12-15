@@ -53,7 +53,7 @@ the `gpu` tests listed for that phase, on the benchmark machine.
 
 ### Setup
 
-- `pytest` runs (empty suites pass), `lint-imports` passes, the frontend builds, and
+- `pytest` passes, `lint-imports` passes, the frontend builds, and
   `THIRD_PARTY_LICENSES.md` lists every dependency added so far.
 
 ### Foundational
@@ -82,9 +82,13 @@ listed in `corpus/MANIFEST.toml`):
 - A seeded unsupported sentence is flagged with a reason and blocks approval until it is fixed or
   accepted (8; FR-025a).
 - A statement sourced from a block containing a formula is rated unclear automatically and has no
-  accept option (`409 formula_statement_not_acceptable` if accepted through the API); editing,
-  re-sourcing or removing it clears the flag. A citation that is not in the article's reference
-  list is flagged `unsupported_citation` (decisions A10, A11).
+  accept option (`409 formula_statement_not_acceptable` if accepted through the API); re-sourcing
+  it, setting it to connective or removing it clears the flag (decision A11).
+- A number not found in its passage (`number_unmatched`) and a citation that is not in the
+  article's reference list (`unsupported_citation`) have no accept option either
+  (`409 number_unmatched_not_acceptable`, `409 unsupported_citation_not_acceptable`). Correcting the
+  number, re-sourcing or removing the statement clears the number flag; removing the citation or
+  the statement clears the citation flag (decisions A10, N1).
 - Edit the script while a dependent job runs: the edit returns `409 running_job_conflict` naming
   the job; confirming cancels the job and applies the edit (decision A4).
 - `pytest -m eval -k sc006` (no GPU; also run by `scripts/check.sh --eval`): SC-006 on the committed openly licensed PDFs.
@@ -94,6 +98,9 @@ listed in `corpus/MANIFEST.toml`):
 
 - Generate from the approved script: partition check passes (every sentence exactly once, in order).
 - Reorder, delete, add, edit a chart value without a reference → approval blocked (scenario 4).
+- A diagram value or narration item whose number is not in its passage, and narration with an
+  unsupported citation, block approval with no accept option; correcting, re-sourcing
+  (`relink_narration`, or the element's fact reference) or removing clears them (decision N1).
 - Regenerate one scene's visuals: the other scenes are byte-identical in the stored version (6).
 - Scene still renders and contains no original figure image (FR-021a).
 - Edit the approved script after the storyboard exists, re-approve it, choose **Keep and adjust**:
