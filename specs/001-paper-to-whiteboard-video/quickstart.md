@@ -24,7 +24,7 @@ This is a run-and-validate guide for each phase checkpoint. Commands refer to th
 uv sync --project backend                 # backend + dev dependencies
 uv sync --project tts-sidecar             # isolated Piper (GPL) environment
 npm --prefix frontend ci && npm --prefix frontend run build   # static export, telemetry off
-uv run --project backend rwb              # starts API + worker, opens http://127.0.0.1:<port>
+uv run --directory backend rwb            # starts API + worker, opens http://127.0.0.1:<port>
 ```
 
 Expected: the **System** screen shows RAM, disk, GPU, Ollama and FFmpeg status. The **Model setup**
@@ -34,13 +34,13 @@ dataset), with sources and sizes. **Nothing downloads until you agree** (NFR-001
 ## Test commands
 
 ```bash
-uv run --project backend pytest                       # default group = -m "not eval and not gpu": fast unit, integration, contract tests and the SC-013 golden set; no GPU, no network
-uv run --project backend pytest -m eval               # slow tests that need no GPU (SC-006, SC-022 no-figures video); run at every checkpoint, on any machine
-uv run --project backend pytest -m gpu                # evaluation/benchmarks needing the GPU, Ollama or an installed model; benchmark machine
+uv run --directory backend pytest                     # default group = -m "not eval and not gpu": fast unit, integration, contract tests and the SC-013 golden set; no GPU, no network
+uv run --directory backend pytest -m eval             # slow tests that need no GPU (SC-006, SC-022 no-figures video); run at every checkpoint, on any machine
+uv run --directory backend pytest -m gpu              # evaluation/benchmarks needing the GPU, Ollama or an installed model; benchmark machine
 scripts/check.sh                                      # local CI: lint, types, layering, default pytest group, licenses, frontend tests and build
 scripts/check.sh --eval                               # the same plus the eval group; every phase checkpoint runs this
-uv run --project backend python backend/tests/fixtures/corpus/download.py   # optional: fetch non-open eval articles into the git-ignored corpus/external/
-uv run --project backend lint-imports                 # Principle IV layering contract
+uv run --directory backend python tests/fixtures/corpus/download.py   # optional: fetch non-open eval articles into the git-ignored corpus/external/
+uv run --directory backend lint-imports               # Principle IV layering contract
 npm --prefix frontend test                            # Vitest
 npm --prefix frontend run e2e                         # Playwright, backend with fake model adapters
 ```
@@ -91,8 +91,8 @@ listed in `corpus/MANIFEST.toml`):
   the statement clears the citation flag (decisions A10, N1).
 - Edit the script while a dependent job runs: the edit returns `409 running_job_conflict` naming
   the job; confirming cancels the job and applies the edit (decision A4).
-- `pytest -m eval -k sc006` (no GPU; also run by `scripts/check.sh --eval`): SC-006 on the committed openly licensed PDFs.
-- `pytest -m gpu -k sc018_script`: upload to script ready ≤ 10 min under benchmark conditions.
+- `uv run --directory backend pytest -m eval -k sc006` (no GPU; also run by `scripts/check.sh --eval`): SC-006 on the committed openly licensed PDFs.
+- `uv run --directory backend pytest -m gpu -k sc018_script`: upload to script ready ≤ 10 min under benchmark conditions.
 
 ### User Story 2 (storyboard)
 
@@ -106,7 +106,7 @@ listed in `corpus/MANIFEST.toml`):
 - Edit the approved script after the storyboard exists, re-approve it, choose **Keep and adjust**:
   the storyboard is relinked, mismatched scenes are flagged and approval stays blocked until they
   are fixed (decision A3).
-- `pytest -m gpu -k sc019`: storyboard ≤ 5 min.
+- `uv run --directory backend pytest -m gpu -k sc019`: storyboard ≤ 5 min.
 
 ### User Story 3 (video)
 
@@ -118,10 +118,10 @@ From an approved 6-scene storyboard:
 - Final: `ffprobe` reports 1920×1080, 30 fps, h264, aac, duration ≤ 300 s, ends with the attribution
   card (SC-011).
 - Subtitle cue starts within 0.25 s of the hand-annotated word onsets in the 3-scene golden set;
-  text matches narration (SC-013; decision A9). `pytest -m gpu -k sc013_drift` confirms the golden
+  text matches narration (SC-013; decision A9). `uv run --directory backend pytest -m gpu -k sc013_drift` confirms the golden
   set still matches the installed voice.
 - Drawing ends ≤ 1 s after narration in every scene (SC-014).
-- `pytest -m gpu -k "sc020 or sc021"`: preview ≤ 5 min, final ≤ 20 min.
+- `uv run --directory backend pytest -m gpu -k "sc020 or sc021"`: preview ≤ 5 min, final ≤ 20 min.
 - SC-001 acceptance run: 30–60 s video, ≥ 2 technical diagrams, ≥ 1 illustration.
 
 ### User Story 4 (single-scene rebuild and resume)

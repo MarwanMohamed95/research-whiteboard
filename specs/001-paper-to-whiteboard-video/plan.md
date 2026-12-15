@@ -70,6 +70,10 @@ under `blobs/`; voice files under `models/`; logs under `logs/`.
 
   `scripts/check.sh` runs the default group; `scripts/check.sh --eval` adds the `eval` group.
 - **Frontend**: Vitest + Testing Library; Playwright end-to-end tests against fake model adapters.
+- **Build and test support** (owner decision at Phase 0, 2026-12-15): `uv_build` (uv's build
+  backend) for both uv projects; TypeScript 5; jsdom as the Vitest DOM; `@types/react`,
+  `@types/react-dom` and `@types/node`, which the Next.js TypeScript build requires. All dev-only
+  and recorded in `THIRD_PARTY_LICENSES.md`.
 
 **Target Platform**: Linux desktop (Ubuntu 24.04 LTS reference) with an NVIDIA GPU of about 8 GB.
 The UI runs in a local browser at `http://127.0.0.1:<port>`.

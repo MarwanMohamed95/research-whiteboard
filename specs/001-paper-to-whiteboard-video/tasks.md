@@ -62,36 +62,36 @@ script that does what CI would.
 layering contract is active, the frontend builds, and the license table matches the declared
 dependencies.
 
-- [ ] T001 Create branch `001-phase-0-setup` from an up-to-date `main` (`git fetch origin && git checkout main && git pull --ff-only origin main && git checkout -b 001-phase-0-setup`); no files change — Refs: Development Workflow
+- [X] T001 Create branch `001-phase-0-setup` from an up-to-date `main` (`git fetch origin && git checkout main && git pull --ff-only origin main && git checkout -b 001-phase-0-setup`); no files change — Refs: Development Workflow
 
 ### Tests for Phase 0 (write first, confirm they fail)
 
-- [ ] T002 [P] Write a smoke test that imports `rwb` and every layer subpackage (`domain`, `application`, `ports`, `adapters.*`, `worker`, `api`, `observability`) in `backend/tests/unit/test_package_layout.py` — Refs: Principle IV
-- [ ] T003 [P] Write a layering test that runs the import-linter contracts programmatically and fails if `backend/.importlinter` is missing, has no contracts, or is broken, in `backend/tests/contract/test_layering.py` — Refs: Principle IV
-- [ ] T004 [P] Write a test-harness test asserting that the default `pytest` run deselects the `eval` and `gpu` markers, that a test with an unregistered marker fails the run (strict markers), and that a socket connection to a non-loopback address raises during tests, in `backend/tests/unit/test_test_harness.py` — Refs: NFR-001, Principle V
-- [ ] T005 [P] Write a Vitest smoke test that renders the root layout and asserts `<html lang="en" dir="ltr">`, in `frontend/tests/layout.test.tsx` — Refs: NFR-010
-- [ ] T006 [P] Write a license-table test asserting that every dependency declared in `backend/pyproject.toml`, `tts-sidecar/pyproject.toml` and `frontend/package.json` has a row in `THIRD_PARTY_LICENSES.md`, in `backend/tests/contract/test_license_table.py` — Refs: Principle II, FR-044
+- [X] T002 [P] Write a smoke test that imports `rwb` and every layer subpackage (`domain`, `application`, `ports`, `adapters.*`, `worker`, `api`, `observability`) in `backend/tests/unit/test_package_layout.py` — Refs: Principle IV
+- [X] T003 [P] Write a layering test that runs the import-linter contracts programmatically and fails if `backend/.importlinter` is missing, has no contracts, or is broken, in `backend/tests/contract/test_layering.py` — Refs: Principle IV
+- [X] T004 [P] Write a test-harness test asserting that the default `pytest` run deselects the `eval` and `gpu` markers, that a test with an unregistered marker fails the run (strict markers), and that a socket connection to a non-loopback address raises during tests, in `backend/tests/unit/test_test_harness.py` — Refs: NFR-001, Principle V
+- [X] T005 [P] Write a Vitest smoke test that renders the root layout and asserts `<html lang="en" dir="ltr">`, in `frontend/tests/layout.test.tsx` — Refs: NFR-010
+- [X] T006 [P] Write a license-table test asserting that every dependency declared in `backend/pyproject.toml`, `tts-sidecar/pyproject.toml` and `frontend/package.json` has a row in `THIRD_PARTY_LICENSES.md`, in `backend/tests/contract/test_license_table.py` — Refs: Principle II, FR-044
 
 ### Implementation for Phase 0
 
-- [ ] T007 Record the dev and test tools in the dev table of `THIRD_PARTY_LICENSES.md` **before** adding them: pytest, Hypothesis (MPL-2.0, test-only), ruff, mypy, import-linter, TypeScript, Next.js, React, Vitest, Testing Library, Playwright. Confirm each license against its source and mark it `verified` — Refs: Principle II, FR-044
-- [ ] T008 Create `backend/pyproject.toml`: Python 3.12, uv project, package `rwb` under `src/`, console script `rwb = rwb.main:run`; a dev group with pytest, hypothesis, ruff, mypy and import-linter; ruff and mypy settings; pytest settings registering the `eval` and `gpu` markers, with `addopts = --strict-markers -m "not eval and not gpu"` — Refs: Principle V
-- [ ] T009 Create the package skeleton: `__init__.py` in `backend/src/rwb/` and in `domain/`, `application/`, `application/prompts/`, `ports/`, `worker/`, `api/`, `observability/` and each adapter package (`storage_sqlite`, `blobstore_fs`, `fetch_http`, `extract_pdf`, `extract_html`, `llm_ollama`, `speech_piper`, `render_skia`, `encode_ffmpeg`, `model_setup`, `system_probe`); a stub `backend/src/rwb/main.py` with `run()` — Refs: Principle IV
-- [ ] T010 Create `backend/.importlinter` with two contracts. (1) Layers: `rwb.api` / `rwb.worker` → `rwb.application` → `rwb.ports` → `rwb.domain`. (2) Forbidden: `rwb.domain` and `rwb.application` must not import `fastapi`, `starlette`, `sqlalchemy`, `httpx`, `skia`, `PIL`, `rwb.adapters`, `rwb.api` or `rwb.worker` — Refs: Principle IV
-- [ ] T011 Create the test tree `backend/tests/{unit,integration,contract,eval,fixtures}/` (each with `__init__.py`) and `backend/tests/conftest.py`: docs for the `eval` and `gpu` markers, and a socket guard that allows loopback only — Refs: NFR-001, Principle V
-- [ ] T012 [P] Create the sidecar skeleton: `tts-sidecar/pyproject.toml` (its own uv project, package `rwb_tts_sidecar`, no Piper dependency yet), `tts-sidecar/LICENSE` (full GPL-3.0 text) and `tts-sidecar/src/rwb_tts_sidecar/__init__.py` — Refs: Principle II
-- [ ] T013 [P] Create `frontend/package.json` (Next.js, React, TypeScript; every script prefixed with `NEXT_TELEMETRY_DISABLED=1`), `frontend/next.config.ts` (`output: 'export'`, unoptimized images, no remote patterns) and `frontend/tsconfig.json` — Refs: Principle II, NFR-001, NFR-003
-- [ ] T014 Create `frontend/src/app/layout.tsx` (`lang="en"`, `dir="ltr"`, no remote fonts) and a placeholder `frontend/src/app/page.tsx` — Refs: NFR-010
-- [ ] T015 [P] Configure Vitest and Testing Library in `frontend/vitest.config.ts` and `frontend/tests/setup.ts` — Refs: Principle V
-- [ ] T016 [P] Configure Playwright in `frontend/playwright.config.ts` with a smoke spec `frontend/e2e/smoke.spec.ts` that loads the built static export — Refs: Principle V
-- [ ] T017 [P] Create the `backend/models.lock` skeleton: TOML `[[model]]` entries for `llm:qwen3:8b-q4_K_M` and `voice:en_US-ljspeech-high` with the fields `id`, `kind`, `source`, `revision`, `digest`/`sha256`, `size_bytes`, `license` (values are filled in T086) — Refs: NFR-001a
-- [ ] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
-- [ ] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
-- [ ] T020 Implement `scripts/check.sh`, the local CI-equivalent: `ruff`, `mypy`, `lint-imports`, `pytest` (the default suite, excluding `eval` and `gpu`), `check_licenses.py`, `npm --prefix frontend test`, `npm --prefix frontend run build`. The `--eval` option also runs `pytest -m eval` after the default suite and treats "no tests collected" as a pass, so it works in phases that have no `eval` tests yet — Refs: Principle V
+- [X] T007 Record the dev and test tools in the dev table of `THIRD_PARTY_LICENSES.md` **before** adding them: pytest, Hypothesis (MPL-2.0, test-only), ruff, mypy, import-linter, TypeScript, Next.js, React, Vitest, Testing Library, Playwright. Confirm each license against its source and mark it `verified` — Refs: Principle II, FR-044
+- [X] T008 Create `backend/pyproject.toml`: Python 3.12, uv project, package `rwb` under `src/`, console script `rwb = rwb.main:run`; a dev group with pytest, hypothesis, ruff, mypy and import-linter; ruff and mypy settings; pytest settings registering the `eval` and `gpu` markers, with `addopts = --strict-markers -m "not eval and not gpu"` — Refs: Principle V
+- [X] T009 Create the package skeleton: `__init__.py` in `backend/src/rwb/` and in `domain/`, `application/`, `application/prompts/`, `ports/`, `worker/`, `api/`, `observability/` and each adapter package (`storage_sqlite`, `blobstore_fs`, `fetch_http`, `extract_pdf`, `extract_html`, `llm_ollama`, `speech_piper`, `render_skia`, `encode_ffmpeg`, `model_setup`, `system_probe`); a stub `backend/src/rwb/main.py` with `run()` — Refs: Principle IV
+- [X] T010 Create `backend/.importlinter` with two contracts. (1) Layers: `rwb.api` / `rwb.worker` → `rwb.application` → `rwb.ports` → `rwb.domain`. (2) Forbidden: `rwb.domain` and `rwb.application` must not import `fastapi`, `starlette`, `sqlalchemy`, `httpx`, `skia`, `PIL`, `rwb.adapters`, `rwb.api` or `rwb.worker` — Refs: Principle IV
+- [X] T011 Create the test tree `backend/tests/{unit,integration,contract,eval,fixtures}/` (each with `__init__.py`) and `backend/tests/conftest.py`: docs for the `eval` and `gpu` markers, and a socket guard that allows loopback only — Refs: NFR-001, Principle V
+- [X] T012 [P] Create the sidecar skeleton: `tts-sidecar/pyproject.toml` (its own uv project, package `rwb_tts_sidecar`, no Piper dependency yet), `tts-sidecar/LICENSE` (full GPL-3.0 text) and `tts-sidecar/src/rwb_tts_sidecar/__init__.py` — Refs: Principle II
+- [X] T013 [P] Create `frontend/package.json` (Next.js, React, TypeScript; every script prefixed with `NEXT_TELEMETRY_DISABLED=1`), `frontend/next.config.ts` (`output: 'export'`, unoptimized images, no remote patterns) and `frontend/tsconfig.json` — Refs: Principle II, NFR-001, NFR-003
+- [X] T014 Create `frontend/src/app/layout.tsx` (`lang="en"`, `dir="ltr"`, no remote fonts) and a placeholder `frontend/src/app/page.tsx` — Refs: NFR-010
+- [X] T015 [P] Configure Vitest and Testing Library in `frontend/vitest.config.ts` and `frontend/tests/setup.ts` — Refs: Principle V
+- [X] T016 [P] Configure Playwright in `frontend/playwright.config.ts` with a smoke spec `frontend/e2e/smoke.spec.ts` that loads the built static export — Refs: Principle V
+- [X] T017 [P] Create the `backend/models.lock` skeleton: TOML `[[model]]` entries for `llm:qwen3:8b-q4_K_M` and `voice:en_US-ljspeech-high` with the fields `id`, `kind`, `source`, `revision`, `digest`/`sha256`, `size_bytes`, `license` (values are filled in T086) — Refs: NFR-001a
+- [X] T018 [P] Create the root `.gitignore`: virtual environments, `node_modules/`, `frontend/.next/`, `frontend/out/`, local data directories, caches — Refs: Principle VI
+- [X] T019 Implement `scripts/check_licenses.py`, which reads the three dependency manifests and `THIRD_PARTY_LICENSES.md` and lists missing rows (used by T006) — Refs: Principle II, FR-044
+- [X] T020 Implement `scripts/check.sh`, the local CI-equivalent: `ruff`, `mypy`, `lint-imports`, `pytest` (the default suite, excluding `eval` and `gpu`), `check_licenses.py`, `npm --prefix frontend test`, `npm --prefix frontend run build`. The `--eval` option also runs `pytest -m eval` after the default suite and treats "no tests collected" as a pass, so it works in phases that have no `eval` tests yet — Refs: Principle V
 
 ### Checkpoint for Phase 0
 
-- [ ] T021 Run `scripts/check.sh --eval` and the [quickstart "Setup" checkpoint](quickstart.md#setup); report the actual results (including failures) and stop for owner approval before any merge — Refs: Principle V, Development Workflow
+- [X] T021 Run `scripts/check.sh --eval` and the [quickstart "Setup" checkpoint](quickstart.md#setup); report the actual results (including failures) and stop for owner approval before any merge — Refs: Principle V, Development Workflow
 
 ---
 

@@ -1,0 +1,15 @@
+# The Piper speech sidecar. It runs as a separate process so that GPL code (Piper,
+# espeak-ng) is never loaded into the product's own process (constitution Principle II;
+# research R1, R4). Piper is added in Phase 4.
+[project]
+name = "rwb-tts-sidecar"
+version = "0.1.0"
+description = "Speech sidecar for Research Whiteboard: Piper text-to-speech in its own process."
+requires-python = "==3.12.*"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14"]
+build-backend = "uv_build"
